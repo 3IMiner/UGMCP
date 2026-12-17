@@ -19,8 +19,8 @@
 
 ---
 
-NX MCP exposes 16 typed tools for creating parts, drawing sketches, extruding
-solids, inspecting model objects and exporting STEP. A Python MCP server runs
+NX MCP exposes 19 typed tools for creating parts, drawing sketches, extruding
+solids, inspecting and measuring model objects, and exporting STEP or STL. A Python MCP server runs
 outside NX; a local bridge executes NXOpen calls inside the NX process.
 
 > [!IMPORTANT]
@@ -159,7 +159,7 @@ that both processes use the same absolute `NX_MCP_STATE_DIR`.
 
 ## Tools
 
-The default `tools/list` contains exactly **16 tools**:
+The default `tools/list` contains exactly **19 tools**:
 
 | Area | Tools |
 | --- | --- |
@@ -167,8 +167,10 @@ The default `tools/list` contains exactly **16 tools**:
 | Part files | `nx_create_part`, `nx_open_part`, `nx_save_part`, `nx_close_part` |
 | Export | `nx_export_step` |
 | Inspection | `nx_list_sketches`, `nx_list_bodies`, `nx_list_features` |
+| Measurement | `nx_measure_body` |
 | Sketches | `nx_create_sketch`, `nx_sketch_line`, `nx_sketch_rectangle`, `nx_finish_sketch` |
-| Modeling | `nx_extrude` |
+| Modeling | `nx_extrude`, `nx_make_solid` |
+| Export (mesh) | `nx_export_stl` |
 | Recovery and view | `nx_undo`, `nx_fit_view` |
 
 Tools publish typed inputs, structured results and MCP operation hints. Geometry

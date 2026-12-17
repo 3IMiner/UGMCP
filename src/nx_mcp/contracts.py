@@ -11,6 +11,8 @@ from nx_mcp.runtime import NXToolError, ObjectKind, ObjectRef
 __all__ = [
     "ExportResult",
     "ExtrudeResult",
+    "MakeSolidResult",
+    "MeasureResult",
     "NXToolError",
     "ObjectKind",
     "ObjectListResult",
@@ -96,4 +98,46 @@ class ExportResult(BaseModel):
 
     status: Literal["success"] = "success"
     path: str
+    message: str = ""
+
+
+class Point3D(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    x: float = Field(allow_inf_nan=False)
+    y: float = Field(allow_inf_nan=False)
+    z: float = Field(allow_inf_nan=False)
+
+
+class BoundingBox(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    minimum: Point3D
+    maximum: Point3D
+    size: Point3D
+
+
+class MeasureResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["success"] = "success"
+    body: ObjectRef
+    is_solid: bool
+    is_sheet: bool
+    is_convergent: bool
+    face_count: int
+    facet_count: int
+    vertex_count: int
+    volume: float
+    surface_area: float
+    bounding_box: BoundingBox
+    message: str = ""
+
+
+class MakeSolidResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["success"] = "success"
+    feature: ObjectRef
+    bodies: list[ObjectRef]
     message: str = ""

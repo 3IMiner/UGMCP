@@ -2,22 +2,21 @@
 
 from __future__ import annotations
 
-import asyncio
 import importlib
 import inspect
 import json
 import sys
 from collections.abc import Awaitable, Callable
 from functools import wraps
-from typing import Any
-
-from mcp.server.mcpserver import MCPServer
-from mcp.server.mcpserver.exceptions import ToolError as MCPToolError
+from typing import TYPE_CHECKING, Any
 
 from nx_mcp.response import ToolError, ToolResult
 from nx_mcp.runtime import NXToolError
 from nx_mcp.tools.registry import ToolRegistry
 from nx_mcp.workspace import Workspace, WorkspaceViolation
+
+if TYPE_CHECKING:  # pragma: no cover - typing only, the bridge has no `mcp` package
+    from mcp.server.mcpserver import MCPServer
 
 _LEGACY_MODULES = (
     "assembly",
@@ -67,6 +66,23 @@ async def _run_legacy_handler(
     return await handler(**params)
 
 
+def _drive_coroutine(coro: Any) -> Any:
+    """Run a legacy handler coroutine without an event loop.
+
+    The 0.1 handlers are declared ``async`` but perform synchronous NXOpen work
+    and never actually await anything, so they complete on the first send. This
+    bridge runs on NX's journal thread, where ``asyncio.run`` cannot create a
+    loop ("set_wakeup_fd only works in main thread"), so drive the coroutine by
+    hand and keep NXOpen calls on the thread that owns them.
+    """
+    try:
+        coro.send(None)
+    except StopIteration as stop:
+        return stop.value
+    coro.close()
+    raise RuntimeError("A legacy NX handler suspended; real awaits cannot run on the journal thread.")
+
+
 def _secure_params(
     method: str,
     params: dict[str, Any],
@@ -103,13 +119,15 @@ def _secure_params(
 
 
 def add_experimental_tools(
-    mcp: MCPServer,
+    mcp: "MCPServer",
     call: Callable[[str, dict[str, Any]], Awaitable[dict[str, Any]]],
     certified_names: set[str],
     workspace: Workspace | None,
     *,
     enable_journal: bool,
 ) -> None:
+    from mcp.server.mcpserver.exceptions import ToolError as MCPToolError
+
     for name, handler in load_legacy_handlers().items():
         if name in certified_names or (name in JOURNAL_TOOL_NAMES and not enable_journal):
             continue
@@ -158,7 +176,7 @@ def execute_legacy(
     if handler is None:
         raise NXToolError("NX_TOOL_NOT_FOUND", f"Unsupported bridge command: {method}")
     secured = _secure_params(method, params, workspace, already_resolved=True)
-    result: Any = asyncio.run(_run_legacy_handler(handler, secured))
+    result: Any = _drive_coroutine(handler(**secured))
     if isinstance(result, ToolError):
         raise NXToolError(
             result.error_code,

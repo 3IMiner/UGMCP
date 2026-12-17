@@ -40,7 +40,7 @@ async def test_default_server_lists_only_certified_tools():
         response = await client.list_tools()
 
     assert {tool.name for tool in response.tools} == CERTIFIED_TOOL_NAMES
-    assert len(response.tools) == 16
+    assert len(response.tools) == 19
 
 
 @pytest.mark.asyncio
@@ -103,8 +103,8 @@ async def test_status_does_not_guess_units_from_older_bridge():
 
 @pytest.mark.asyncio
 async def test_certified_tools_publish_operation_hints():
-    read_only = {"nx_status", "nx_list_sketches", "nx_list_bodies", "nx_list_features"}
-    destructive = {"nx_save_part", "nx_close_part", "nx_export_step", "nx_undo"}
+    read_only = {"nx_status", "nx_list_sketches", "nx_list_bodies", "nx_list_features", "nx_measure_body"}
+    destructive = {"nx_save_part", "nx_close_part", "nx_export_step", "nx_undo", "nx_make_solid", "nx_export_stl"}
     async with Client(create_server(StubBridge())) as client:
         tools = (await client.list_tools()).tools
     for tool in tools:

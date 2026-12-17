@@ -15,6 +15,8 @@ from nx_mcp import __version__
 from nx_mcp.contracts import (
     ExportResult,
     ExtrudeResult,
+    MakeSolidResult,
+    MeasureResult,
     NXToolError,
     ObjectListResult,
     ObjectResult,
@@ -45,6 +47,9 @@ CERTIFIED_TOOL_NAMES = {
     "nx_sketch_rectangle",
     "nx_finish_sketch",
     "nx_extrude",
+    "nx_measure_body",
+    "nx_make_solid",
+    "nx_export_stl",
     "nx_undo",
     "nx_fit_view",
 }
@@ -188,6 +193,23 @@ def create_certified_server(
                 "nx_extrude",
                 {"sketch_id": sketch_id, "distance": distance, "reverse": reverse},
             )
+        )
+
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False))
+    async def nx_measure_body(body_id: str | None = None) -> MeasureResult:
+        """Measure one body: topology flags, facet counts, volume, area, bounding box."""
+        return MeasureResult(**await call("nx_measure_body", {"body_id": body_id}))
+
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True))
+    async def nx_make_solid(body_id: str | None = None) -> MakeSolidResult:
+        """Convert a convergent or sheet body into a solid body with the Make Solid feature."""
+        return MakeSolidResult(**await call("nx_make_solid", {"body_id": body_id}))
+
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True))
+    async def nx_export_stl(path: str, body_id: str | None = None) -> ExportResult:
+        """Export one body to a binary STL inside the configured workspace."""
+        return ExportResult(
+            **await call("nx_export_stl", {"path": resolve_path(path), "body_id": body_id})
         )
 
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True))

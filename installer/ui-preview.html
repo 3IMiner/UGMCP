@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>NX MCP 安装程序 · 简洁版界面预览</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Microsoft YaHei UI","Microsoft YaHei",sans-serif; background:#f3f6fc; color:#1e293b; display:flex; justify-content:center; padding:32px; }
+  .window { width:460px; height:320px; background:white; border:1px solid #e2e8f0; box-shadow:0 16px 48px rgba(15,23,42,.18); display:flex; flex-direction:column; }
+  .header { height:48px; display:flex; align-items:center; justify-content:space-between; padding:0 16px; border-bottom:2px solid #e2e8f0; flex-shrink:0; }
+  .title { font-size:13px; font-weight:bold; color:#0f172a; }
+  .badge { background:#4f6be6; color:white; font-size:8.5px; font-weight:bold; padding:4px 9px; border-radius:2px; }
+  .body { padding:10px 16px; flex:1; min-height:0; }
+  .pathrow { display:flex; align-items:center; gap:6px; }
+  .pathrow label { font-size:10px; white-space:nowrap; }
+  input { flex:1; min-width:0; height:26px; border:1px solid #cbd5e1; border-radius:3px; padding:2px 6px; font-family:"Microsoft YaHei UI",sans-serif; font-size:10px; }
+  button { border:0; border-radius:3px; padding:0 8px; height:28px; font-size:10px; cursor:pointer; font-family:inherit; background:#f1f5f9; color:#334155; }
+  .primary { background:#4f6be6; color:white; font-weight:bold; }
+  .warn { background:#fff1ee; color:#be5555; }
+  .controls { display:flex; gap:8px; margin-top:8px; }
+  .controls button { width:72px; }
+  .controls .detect { width:82px; color:#4f6be6; background:#eff6ff; }
+  .log { height:142px; margin-top:8px; background:#f8fafc; border-radius:3px; padding:6px 8px; font-family:"Microsoft YaHei UI",sans-serif; font-size:9px; line-height:1.6; color:#334155; overflow:auto; }
+  .dim { color:#94a3b8; }
+  .footer { height:30px; border-top:1px solid #e2e8f0; display:flex; align-items:center; padding:0 16px; gap:10px; font-size:10px; color:#64748b; background:#f8fafc; flex-shrink:0; }
+  .lamp { color:#22a384; font-size:11px; }
+  .progress { margin-left:auto; width:110px; height:10px; background:#e2e8f0; border-radius:4px; overflow:hidden; }
+</style>
+</head>
+<body>
+<div class="window">
+  <div class="header"><span class="title">NX MCP 安装程序</span><span class="badge">NX MCP</span></div>
+  <div class="body">
+    <div class="pathrow">
+      <label>NX 安装路径</label>
+      <input value="D:\Program Files\Siemens\NX2312" />
+      <button>浏览</button>
+    </div>
+    <div class="controls">
+      <button class="detect">重新检测</button>
+      <button class="primary">安装</button>
+      <button class="warn">卸载</button>
+      <button>状态</button>
+    </div>
+    <div class="log">
+      <div class="dim">› 准备就绪。安装/卸载前请完全关闭 NX。</div>
+      <div class="dim">› 检测完成，共 2 个 NX 安装。</div>
+    </div>
+  </div>
+  <div class="footer"><span class="lamp">●</span><span>就绪</span><div class="progress"></div></div>
+</div>
+</body>
+</html>

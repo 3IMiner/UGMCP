@@ -49,6 +49,21 @@ public static class NxMcpGuiBridge
     }
 }
 
+/// <summary>
+/// Menu entry points of the NX MCP application module. Each button in
+/// definitions_nxmcp.btn loads its own tiny DLL whose class name matches the
+/// file name (NxMcpConnect.dll, NxMcpDisconnect.dll, NxMcpDetails.dll); those
+/// DLLs do nothing but call the three methods below.
+/// </summary>
+public static class NxMcpBridgeEntry
+{
+    public static void Connect() { NxMcp.GuiBridge.BridgeHost.Connect(); }
+
+    public static void Disconnect() { NxMcp.GuiBridge.BridgeHost.Disconnect(); }
+
+    public static void Details() { NxMcp.GuiBridge.BridgeHost.Details(); }
+}
+
 namespace NxMcp.GuiBridge
 {
     internal static class Protocol
@@ -734,11 +749,12 @@ namespace NxMcp.GuiBridge
         private static readonly HashSet<string> Mutations = new HashSet<string>
         {
             "nx_create_sketch", "nx_sketch_line", "nx_sketch_rectangle", "nx_finish_sketch", "nx_extrude",
+            "nx_make_solid",
         };
 
         private static readonly HashSet<string> Queries = new HashSet<string>
         {
-            "nx_status", "nx_list_sketches", "nx_list_bodies", "nx_list_features",
+            "nx_status", "nx_list_sketches", "nx_list_bodies", "nx_list_features", "nx_measure_body",
         };
 
         private readonly Session session;
@@ -769,6 +785,9 @@ namespace NxMcp.GuiBridge
             Add("nx_sketch_rectangle", SketchRectangle, "sketch_id", "corner1", "corner2");
             Add("nx_finish_sketch", FinishSketch, "sketch_id");
             Add("nx_extrude", Extrude, "sketch_id", "distance", Opt("reverse", false));
+            Add("nx_measure_body", MeasureBody, Opt("body_id", null));
+            Add("nx_make_solid", MakeSolid, Opt("body_id", null));
+            Add("nx_export_stl", ExportStl, "path", Opt("body_id", null));
             Add("nx_undo", Undo);
             Add("nx_fit_view", FitView);
         }
@@ -906,9 +925,9 @@ namespace NxMcp.GuiBridge
         {
             CheckChoice(values, "units", "mm", "inch");
             CheckChoice(values, "plane", "XY", "XZ", "YZ");
-            foreach (string field in new[] { "path", "sketch_id" })
+            foreach (string field in new[] { "path", "sketch_id", "body_id" })
             {
-                if (values.ContainsKey(field))
+                if (values.ContainsKey(field) && values[field] != null)
                 {
                     string text = values[field] as string;
                     if (text == null || text.Trim().Length == 0 || text.IndexOf('\0') >= 0)
@@ -958,6 +977,10 @@ namespace NxMcp.GuiBridge
             if (values.ContainsKey("sketch_id"))
             {
                 objects.Resolve((string)values["sketch_id"], "sketch", PartId(WorkPart(true)));
+            }
+            if (values.ContainsKey("body_id") && values["body_id"] != null)
+            {
+                objects.Resolve((string)values["body_id"], "body", PartId(WorkPart(true)));
             }
         }
 
@@ -1503,6 +1526,132 @@ namespace NxMcp.GuiBridge
                 "feature", Reference(feature, "feature", part, "Extrude"),
                 "body", Reference(body, "body", part, "Body"),
                 "message", "Extruded " + Name(sketch, "Sketch") + " by " + FormatNumber(values["distance"]));
+        }
+
+        private Body ResolveBody(Dictionary<string, object> values, Part part)
+        {
+            string bodyId = values.ContainsKey("body_id") ? values["body_id"] as string : null;
+            if (bodyId != null)
+            {
+                return (Body)objects.Resolve(bodyId, "body", PartId(part));
+            }
+            var bodies = new List<Body>();
+            foreach (Body body in part.Bodies)
+            {
+                bodies.Add(body);
+            }
+            if (bodies.Count == 0)
+            {
+                throw new NxToolError("NX_NO_BODIES", "The work part contains no bodies.");
+            }
+            if (bodies.Count > 1)
+            {
+                throw new NxToolError(
+                    "NX_AMBIGUOUS_BODY", "The work part contains more than one body; pass body_id.");
+            }
+            return bodies[0];
+        }
+
+        private Dictionary<string, object> MeasureBody(Dictionary<string, object> values)
+        {
+            Part part = WorkPart(true);
+            Body body = ResolveBody(values, part);
+            NXOpen.Facet.FacetedBody facetBody = null;
+            bool upToDate = false;
+            try
+            {
+                body.GetFacetedBody(out facetBody, out upToDate);
+            }
+            catch (Exception)
+            {
+                facetBody = null;
+            }
+            double[] box = new double[6];
+            UFSession.GetUFSession().Modl.AskBoundingBox(body.Tag, box);
+            var minimum = Result("x", box[0], "y", box[1], "z", box[2]);
+            var maximum = Result("x", box[3], "y", box[4], "z", box[5]);
+            var size = Result(
+                "x", Math.Round(box[3] - box[0], 6),
+                "y", Math.Round(box[4] - box[1], 6),
+                "z", Math.Round(box[5] - box[2], 6));
+            return Result(
+                "body", Reference(body, "body", part, "Body"),
+                "is_solid", body.IsSolidBody,
+                "is_sheet", body.IsSheetBody,
+                "is_convergent", body.IsConvergentBody,
+                "face_count", body.IsConvergentBody ? 1 : body.GetFaces().Length,
+                "facet_count", body.GetNumberOfFacets(),
+                "vertex_count", body.GetNumberOfVertices(),
+                "volume", facetBody != null ? facetBody.Volume : 0.0,
+                "surface_area", facetBody != null ? facetBody.SurfaceArea : 0.0,
+                "bounding_box", Result("minimum", minimum, "maximum", maximum, "size", size),
+                "message", "Measured body: " + Name(body, "Body"));
+        }
+
+        private Dictionary<string, object> MakeSolid(Dictionary<string, object> values)
+        {
+            Part part = WorkPart(true);
+            Body body = ResolveBody(values, part);
+            if (!body.IsConvergentBody && !body.IsSheetBody)
+            {
+                throw Invalid("Make Solid needs a convergent or sheet body.");
+            }
+            MakeSolidBuilder builder = part.Features.DesignFeatureCollection.CreateMakesolidBuilder(null);
+            MakeSolid feature;
+            try
+            {
+                ScCollector collector = builder.SheetBodies;
+                BodyDumbRule rule = part.ScRuleFactory.CreateRuleBodyDumb(new Body[] { body }, true);
+                collector.ReplaceRules(new SelectionIntentRule[] { rule }, false);
+                feature = builder.CommitFeature() as MakeSolid;
+            }
+            finally
+            {
+                builder.Destroy();
+            }
+            var bodies = new List<object>();
+            if (feature != null)
+            {
+                foreach (Body created in feature.GetBodies())
+                {
+                    bodies.Add(Reference(created, "body", part, "Body"));
+                }
+            }
+            return Result(
+                "feature", Reference(feature, "feature", part, "MakeSolid"),
+                "bodies", bodies,
+                "message", "Converted " + Name(body, "Body") + " to a solid body");
+        }
+
+        private Dictionary<string, object> ExportStl(Dictionary<string, object> values)
+        {
+            Part part = WorkPart(true);
+            Body body = ResolveBody(values, part);
+            string destination = workspace.EnsureInside((string)values["path"]);
+            Directory.CreateDirectory(Path.GetDirectoryName(destination));
+            STLCreator creator = session.DexManager.CreateStlCreator();
+            try
+            {
+                creator.OutputFile = destination;
+                creator.OutputType = STLCreator.OutputTypeEnum.Binary;
+                creator.ExportSelectionBlock.Clear();
+                creator.ExportSelectionBlock.Add(new NXObject[] { body });
+                creator.ProcessHoldFlag = true;
+                creator.Commit();
+            }
+            finally
+            {
+                creator.Destroy();
+            }
+            if (!File.Exists(destination) || new FileInfo(destination).Length == 0)
+            {
+                throw new NxToolError(
+                    "NX_OPERATION_FAILED",
+                    "The STL writer wrote no output to " + Path.GetFileName(destination) + ".");
+            }
+            return Result(
+                "path", destination,
+                "message", "Exported STL: " + Path.GetFileName(destination));
         }
 
         private Dictionary<string, object> Undo(Dictionary<string, object> values)
@@ -2231,6 +2380,234 @@ namespace NxMcp.GuiBridge
             }
         }
 
+        /// <summary>Live bridge state read from the descriptor the sidecar uses, independent of which assembly instance a menu button reached.</summary>
+        private sealed class LiveBridgeInfo
+        {
+            public bool Running;
+            public int Port;
+            public int Pid;
+            public string NxVersion;
+            public string DescriptorPath;
+            public string LogPath;
+            public string Error;
+        }
+
+        private static LiveBridgeInfo ReadLiveBridge()
+        {
+            var info = new LiveBridgeInfo();
+            foreach (string candidate in ConfigCandidates())
+            {
+                if (!File.Exists(candidate))
+                {
+                    continue;
+                }
+                try
+                {
+                    Dictionary<string, object> config =
+                        Json.Parse(File.ReadAllText(candidate, Encoding.UTF8)) as Dictionary<string, object>;
+                    if (config == null)
+                    {
+                        continue;
+                    }
+                    string state = Setting(config, "NX_MCP_STATE_DIR", "state_dir");
+                    if (string.IsNullOrEmpty(state))
+                    {
+                        state = DefaultStateDirectory;
+                    }
+                    else if (!IsFullyQualified(state))
+                    {
+                        continue;
+                    }
+                    info.DescriptorPath = Path.Combine(Path.GetFullPath(state), "bridge.json");
+                    info.LogPath = Path.Combine(Path.GetFullPath(state), "gui-bridge.log");
+                    break;
+                }
+                catch (Exception error)
+                {
+                    info.Error = error.Message;
+                }
+            }
+            if (string.IsNullOrEmpty(info.DescriptorPath))
+            {
+                info.DescriptorPath = DescriptorPath;
+                info.LogPath = LogPath;
+            }
+            if (!File.Exists(info.DescriptorPath))
+            {
+                return info;
+            }
+            try
+            {
+                Dictionary<string, object> desc =
+                    Json.Parse(File.ReadAllText(info.DescriptorPath, Encoding.UTF8)) as Dictionary<string, object>;
+                object port;
+                if (desc == null || !desc.TryGetValue("port", out port) || !(port is long))
+                {
+                    return info;
+                }
+                int portNumber = (int)(long)port;
+                if (portNumber < 1 || portNumber > 65535)
+                {
+                    return info;
+                }
+                object pid;
+                info.Pid = desc.TryGetValue("pid", out pid) && pid is long ? (int)(long)pid : 0;
+                object version;
+                info.NxVersion = desc.TryGetValue("nx_version", out version) ? version as string : null;
+                info.Running = !IsForeignPort(portNumber);
+                if (info.Running)
+                {
+                    info.Port = portNumber;
+                }
+            }
+            catch (Exception error)
+            {
+                info.Error = error.Message;
+            }
+            return info;
+        }
+
+        /// <summary>Menu entry "Connect MCP": start the bridge, or report that it already runs.</summary>
+        public static void Connect()
+        {
+            if (Running)
+            {
+                SetStatus(ReadyStatus);
+                Show(NXMessageBox.DialogType.Information,
+                    "NX MCP bridge is already running on 127.0.0.1:" + server.Port +
+                    ".\nDescriptor: " + DescriptorPath);
+                return;
+            }
+            LiveBridgeInfo live = ReadLiveBridge();
+            if (live.Running)
+            {
+                SetStatus(ReadyStatus);
+                Show(NXMessageBox.DialogType.Information,
+                    "NX MCP bridge is already running" +
+                    (live.Pid != 0 ? " (pid " + live.Pid + ")" : "") +
+                    " on 127.0.0.1:" + live.Port + ".\nDescriptor: " + live.DescriptorPath);
+                return;
+            }
+            try
+            {
+                Start();
+                SetStatus(ReadyStatus);
+                Show(NXMessageBox.DialogType.Information,
+                    "NX MCP bridge is running on 127.0.0.1:" + server.Port +
+                    ".\nWorkspace: " + workspaceRoot + "\nDescriptor: " + DescriptorPath);
+            }
+            catch (Exception error)
+            {
+                Log("connect failed: " + error.Message);
+                SetStatus("NX MCP bridge did not start: " + error.Message);
+                Show(NXMessageBox.DialogType.Error, "NX MCP bridge did not start:\n" + error.Message);
+            }
+        }
+
+        /// <summary>Menu entry "Disconnect MCP": stop the bridge, or report that it is not running.</summary>
+        public static void Disconnect()
+        {
+            // The menu button may have loaded a second BridgeHost instance with no live
+            // server field. Route the stop through the descriptor's stop file so the
+            // actual bridge host (loaded at startup) shuts itself down.
+            LiveBridgeInfo live = ReadLiveBridge();
+            if (!Running && live.Running)
+            {
+                Dictionary<string, object> config = LoadConfig();
+                string stopFile = Setting(config, "NX_MCP_BRIDGE_STOP_FILE", "stop_file");
+                if (string.IsNullOrEmpty(stopFile))
+                {
+                    stopFile = Path.Combine(Path.GetDirectoryName(live.DescriptorPath), "bridge.stop");
+                    AddSetting(config, "NX_MCP_BRIDGE_STOP_FILE", "stop_file", stopFile);
+                }
+                File.WriteAllText(stopFile, DateTime.UtcNow.ToString("o", CultureInfo.InvariantCulture));
+                SetStatus("NX MCP bridge is stopping");
+                Show(NXMessageBox.DialogType.Information,
+                    "NX MCP bridge is stopping. It will exit once the running command finishes.");
+                return;
+            }
+            if (!Running)
+            {
+                SetStatus("NX MCP bridge is not running");
+                Show(NXMessageBox.DialogType.Information, "NX MCP bridge is not running.");
+                return;
+            }
+            try
+            {
+                Stop("menu disconnect");
+                if (Running)
+                {
+                    // Stop deferred itself until the command in flight returns.
+                    Show(NXMessageBox.DialogType.Information,
+                        "NX MCP bridge will stop once the running command finishes.");
+                }
+                else
+                {
+                    Show(NXMessageBox.DialogType.Information, "NX MCP bridge stopped.");
+                }
+            }
+            catch (Exception error)
+            {
+                Log("disconnect failed: " + error.Message);
+                Show(NXMessageBox.DialogType.Error, "NX MCP bridge did not stop:\n" + error.Message);
+            }
+        }
+
+        /// <summary>Menu entry "Details": show where the bridge listens and where it keeps its files.</summary>
+        public static void Details()
+        {
+            try
+            {
+                // Menu buttons are loaded as separate managed assemblies. Their BridgeHost may
+                // be a second instance with empty static fields, so report the live descriptor
+                // written by the bridge that the sidecar actually talks to.
+                LiveBridgeInfo live = ReadLiveBridge();
+                bool selfRunning = Running;
+                bool liveRunning = live.Running;
+                var text = new StringBuilder();
+                text.AppendLine("State: " + ((selfRunning || liveRunning) ? "running" : "stopped"));
+                if (selfRunning)
+                {
+                    text.AppendLine("Endpoint: 127.0.0.1:" + server.Port);
+                    text.AppendLine("Workspace: " + workspaceRoot);
+                }
+                else if (liveRunning)
+                {
+                    text.AppendLine("Endpoint: 127.0.0.1:" + live.Port);
+                }
+                text.AppendLine("Process id: " + (liveRunning && live.Pid != 0
+                    ? live.Pid : Process.GetCurrentProcess().Id));
+                text.AppendLine("NX version: " + (liveRunning && !string.IsNullOrEmpty(live.NxVersion)
+                    ? live.NxVersion : NxVersion()));
+                text.AppendLine("Descriptor: " + live.DescriptorPath);
+                text.AppendLine("Log: " + live.LogPath);
+                if (!string.IsNullOrEmpty(live.Error))
+                {
+                    text.AppendLine("Status note: " + live.Error);
+                }
+                Show(NXMessageBox.DialogType.Information, text.ToString());
+            }
+            catch (Exception error)
+            {
+                Log("details failed: " + error.Message);
+                Show(NXMessageBox.DialogType.Error, "NX MCP bridge details are unavailable:\n" + error.Message);
+            }
+        }
+
+        /// <summary>The NX build string, or a placeholder when NX does not report one.</summary>
+        private static string NxVersion()
+        {
+            string version = null;
+            try
+            {
+                version = Session.GetSession().GetEnvironmentVariableValue("UGII_VERSION");
+            }
+            catch (Exception)
+            {
+            }
+            return string.IsNullOrEmpty(version) ? "NX build unknown" : version;
+        }
+
         private static void Start()
         {
             if (Running)
@@ -2335,7 +2712,8 @@ namespace NxMcp.GuiBridge
                     Process.GetCurrentProcess().Id + ", handle " + handle + "), workspace " + workspace.Root +
                     ", descriptor " + DescriptorPath);
             }
-            SetStatus(ReadyStatus);
+            // The startup path reports readiness in StartFromStartup; a button press
+            // reports it in Connect(). Leave the status line alone here.
         }
 
         public static void Stop(string reason)
@@ -2437,6 +2815,25 @@ namespace NxMcp.GuiBridge
             {
                 addInDirectory = AppDomain.CurrentDomain.BaseDirectory;
             }
+            // Startup and application folders are siblings under NXMCP. A bridge DLL living
+            // in application\ still honours the config installed in startup\.
+            string parentDirectory = null;
+            try
+            {
+                parentDirectory = Path.GetDirectoryName(addInDirectory);
+            }
+            catch (Exception)
+            {
+            }
+            if (!string.IsNullOrEmpty(parentDirectory))
+            {
+                return new[]
+                {
+                    Path.Combine(addInDirectory, ConfigName),
+                    Path.Combine(Path.Combine(parentDirectory, "startup"), ConfigName),
+                    Path.Combine(DefaultStateDirectory, ConfigName)
+                };
+            }
             return new[] { Path.Combine(addInDirectory, ConfigName), Path.Combine(DefaultStateDirectory, ConfigName) };
         }
 
@@ -2481,6 +2878,15 @@ namespace NxMcp.GuiBridge
             }
             object configured;
             return config.TryGetValue(configKey, out configured) ? configured as string : null;
+        }
+
+        private static void AddSetting(Dictionary<string, object> config, string environmentName,
+            string configKey, string value)
+        {
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable(environmentName)))
+            {
+                config[configKey] = value;
+            }
         }
 
         private static string NewToken()

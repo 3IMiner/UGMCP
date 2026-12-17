@@ -1,0 +1,30 @@
+!
+!  NX MCP main menu
+!
+!  Loaded from <custom dir>/startup by every application, so a single file
+!  covers Gateway / Modeling / Drafting / Manufacturing.
+!
+VERSION 120
+EDIT UG_GATEWAY_MAIN_MENUBAR
+
+BEFORE UG_HELP
+
+    CASCADE_BUTTON NX_MCP_MENU
+    LABEL NX MCP
+
+END_OF_BEFORE
+
+MENU NX_MCP_MENU
+
+    BUTTON NX_MCP_CONNECT
+    LABEL 连接MCP
+
+    BUTTON NX_MCP_DISCONNECT
+    LABEL 断开MCP
+
+    SEPARATOR
+
+    BUTTON NX_MCP_DETAILS
+    LABEL 详细信息
+
+END_OF_MENU

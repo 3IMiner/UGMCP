@@ -1,0 +1,29 @@
+!
+!  NX MCP button definitions
+!
+!  Each BUTTON maps a menu/ribbon id to one managed entry DLL that forwards
+!  to NxMcp.GuiBridge.BridgeHost (see NxMcpGuiBridge.cs / build.ps1).
+!
+VERSION 120
+CREATE BUTTON_DEFINITIONS
+
+BUTTON NX_MCP_CONNECT
+LABEL 连接MCP
+TOOLBAR_LABEL 连接MCP
+MESSAGE 启动 NX MCP 图形界面桥接，并连接到 MCP 服务.
+BITMAP NxMcpConnect
+ACTIONS NxMcpConnect.dll
+
+BUTTON NX_MCP_DISCONNECT
+LABEL 断开MCP
+TOOLBAR_LABEL 断开MCP
+MESSAGE 断开 NX MCP 图形界面桥接连接.
+BITMAP NxMcpDisconnect
+ACTIONS NxMcpDisconnect.dll
+
+BUTTON NX_MCP_DETAILS
+LABEL 详细信息
+TOOLBAR_LABEL 详细信息
+MESSAGE 显示 NX MCP 桥接状态、端口与配置详情.
+BITMAP NxMcpDetails
+ACTIONS NxMcpDetails.dll

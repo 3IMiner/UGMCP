@@ -19,7 +19,7 @@
 
 ---
 
-NX MCP 提供 16 个具有类型定义的工具，用于创建零件、绘制草图、拉伸实体、查询模型对象和导出 STEP。
+NX MCP 提供 19 个具有类型定义的工具，用于创建零件、绘制草图、拉伸实体、查询与测量模型对象，以及导出 STEP 或 STL。
 Python MCP 服务在 NX 进程外运行，本地桥接程序在 NX 进程内执行 NXOpen 调用。
 
 > [!IMPORTANT]
@@ -148,7 +148,7 @@ Journal 会自动加载当前仓库的 `src/`；默认 Python 桥无需在 NX �
 
 ## 工具列表
 
-默认 `tools/list` 仅包含以下 **16 个工具**：
+默认 `tools/list` 仅包含以下 **19 个工具**：
 
 | 类别 | 工具 |
 | --- | --- |
@@ -156,8 +156,10 @@ Journal 会自动加载当前仓库的 `src/`；默认 Python 桥无需在 NX �
 | 零件文件 | `nx_create_part`、`nx_open_part`、`nx_save_part`、`nx_close_part` |
 | 导出 | `nx_export_step` |
 | 对象查询 | `nx_list_sketches`、`nx_list_bodies`、`nx_list_features` |
+| 测量 | `nx_measure_body` |
 | 草图 | `nx_create_sketch`、`nx_sketch_line`、`nx_sketch_rectangle`、`nx_finish_sketch` |
-| 建模 | `nx_extrude` |
+| 建模 | `nx_extrude`、`nx_make_solid` |
+| 导出（网格） | `nx_export_stl` |
 | 恢复与视图 | `nx_undo`、`nx_fit_view` |
 
 工具提供类型化输入、结构化结果和 MCP 操作提示。

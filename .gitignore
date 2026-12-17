@@ -22,3 +22,13 @@ venv/
 .coverage
 coverage.xml
 htmlcov/
+
+# Local runtime data, scratch downloads and generated portable packages.
+# Build them with the documented scripts instead of committing them.
+/NX-MCP-Installer.exe
+/NX-MCP-安装程序.exe
+.dsh-pilot/
+state/
+workspace/
+YanxiuMoldUg16.1/
+nx_gui_bridge/build/

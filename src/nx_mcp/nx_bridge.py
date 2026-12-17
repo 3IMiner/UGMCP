@@ -36,6 +36,7 @@ class NXOpenExecutor:
         "nx_sketch_rectangle",
         "nx_finish_sketch",
         "nx_extrude",
+        "nx_make_solid",
     }
 
     def __init__(
@@ -73,6 +74,9 @@ class NXOpenExecutor:
             "nx_sketch_rectangle": self._sketch_rectangle,
             "nx_finish_sketch": self._finish_sketch,
             "nx_extrude": self._extrude,
+            "nx_measure_body": self._measure_body,
+            "nx_make_solid": self._make_solid,
+            "nx_export_stl": self._export_stl,
             "nx_undo": self._undo,
             "nx_fit_view": self._fit_view,
         }
@@ -159,8 +163,8 @@ class NXOpenExecutor:
         for field, choices in (("units", ("mm", "inch")), ("plane", ("XY", "XZ", "YZ"))):
             if field in values and values[field] not in choices:
                 raise NXToolError("NX_INVALID_ARGUMENT", f"Invalid {field}")
-        for field in ("path", "sketch_id"):
-            if field in values and (
+        for field in ("path", "sketch_id", "body_id"):
+            if field in values and values[field] is not None and (
                 not isinstance(values[field], str)
                 or not values[field].strip()
                 or "\0" in values[field]
@@ -584,6 +588,102 @@ class NXOpenExecutor:
             "body": self._reference(body, "body", part, "Body"),
             "message": f"Extruded {self._name(sketch, 'Sketch')} by {distance}",
         }
+
+    def _measure_body(self, body_id: str | None = None) -> dict[str, Any]:
+        part = self._work_part()
+        body = self._resolve_body(body_id, part)
+        facet_body, up_to_date = None, False
+        try:
+            facet_body, up_to_date = body.GetFacetedBody()
+        except Exception:
+            facet_body = None
+        bbox = self._bounding_box(body)
+        return {
+            "body": self._reference(body, "body", part, "Body"),
+            "is_solid": bool(body.IsSolidBody),
+            "is_sheet": bool(body.IsSheetBody),
+            "is_convergent": bool(body.IsConvergentBody),
+            "face_count": len(list(body.GetFaces())) if not body.IsConvergentBody else 1,
+            "facet_count": int(body.GetNumberOfFacets()),
+            "vertex_count": int(body.GetNumberOfVertices()),
+            "volume": float(facet_body.Volume) if facet_body is not None else 0.0,
+            "surface_area": float(facet_body.SurfaceArea) if facet_body is not None else 0.0,
+            "bounding_box": bbox,
+            "message": f"Measured body: {self._name(body, 'Body')}",
+        }
+
+    def _resolve_body(self, body_id: str | None, part: Any) -> Any:
+        part_id = self._part_id(part)
+        if body_id:
+            return self.objects.resolve(body_id, expected_kind="body", part_id=part_id)
+        bodies = list(part.Bodies)
+        if not bodies:
+            raise NXToolError("NX_NO_BODIES", "The work part contains no bodies.")
+        if len(bodies) > 1:
+            raise NXToolError(
+                "NX_AMBIGUOUS_BODY",
+                "The work part contains more than one body; pass body_id.",
+            )
+        return bodies[0]
+
+    def _bounding_box(self, body: Any) -> dict[str, Any]:
+        import NXOpen.UF
+
+        uf_session = NXOpen.UF.UFSession.GetUFSession()
+        values = list(uf_session.ModlGeneral.AskBoundingBox(body.Tag))
+        minimum = {"x": float(values[0]), "y": float(values[1]), "z": float(values[2])}
+        maximum = {"x": float(values[3]), "y": float(values[4]), "z": float(values[5])}
+        return {
+            "minimum": minimum,
+            "maximum": maximum,
+            "size": {
+                axis: round(maximum[axis] - minimum[axis], 6) for axis in ("x", "y", "z")
+            },
+        }
+
+    def _make_solid(self, body_id: str | None = None) -> dict[str, Any]:
+        part = self._work_part()
+        body = self._resolve_body(body_id, part)
+        if not body.IsConvergentBody and not body.IsSheetBody:
+            raise NXToolError(
+                "NX_INVALID_ARGUMENT",
+                "Make Solid needs a convergent or sheet body.",
+            )
+        builder = part.Features.DesignFeatureCollection.CreateMakesolidBuilder(None)
+        try:
+            collector = builder.SheetBodies
+            rule = part.ScRuleFactory.CreateRuleBodyDumb([body], True)
+            collector.ReplaceRules([rule], False)
+            feature = builder.CommitFeature()
+        finally:
+            builder.Destroy()
+        bodies = list(feature.GetBodies()) if feature is not None else []
+        return {
+            "feature": self._reference(feature, "feature", part, "MakeSolid"),
+            "bodies": [self._reference(item, "body", part, "Body") for item in bodies],
+            "message": f"Converted {self._name(body, 'Body')} to a solid body",
+        }
+
+    def _export_stl(self, path: str, body_id: str | None = None) -> dict[str, Any]:
+        part = self._work_part()
+        body = self._resolve_body(body_id, part)
+        destination = self.workspace.ensure_inside(path)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        creator = self.session.DexManager.CreateStlCreator()
+        try:
+            creator.OutputFile = str(destination)
+            creator.OutputType = self.nxopen.STLCreator.OutputTypeEnum.Binary
+            creator.ExportSelectionBlock.Clear()
+            creator.ExportSelectionBlock.Add([body])
+            creator.ProcessHoldFlag = True
+            creator.Commit()
+        finally:
+            creator.Destroy()
+        if not destination.is_file() or destination.stat().st_size == 0:
+            raise NXToolError(
+                "NX_OPERATION_FAILED", f"The STL writer wrote no output to {destination.name}."
+            )
+        return {"path": str(destination), "message": f"Exported STL: {destination.name}"}
 
     def _undo(self) -> dict[str, Any]:
         if not self._undo_marks:

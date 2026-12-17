@@ -434,12 +434,23 @@ class _BridgeRequestHandler(socketserver.BaseRequestHandler):
                     details={"execution_state": "unknown" if started else "not_started"},
                 ).as_dict(),
             )
-        except Exception:
+        except Exception as error:
+            # Local diagnostic: the swallowed exception is written next to the
+            # bridge descriptor so a failed legacy tool can be debugged.
+            with contextlib.suppress(Exception):
+                import traceback
+
+                from pathlib import Path
+
+                debug = default_descriptor_path().parent / "bridge-error.log"
+                with debug.open("a", encoding="utf-8") as handle:
+                    handle.write(f"\n=== {method} ===\n")
+                    handle.write(traceback.format_exc())
             response.update(
                 ok=False,
                 error=NXToolError(
                     "NX_OPERATION_FAILED",
-                    "Bridge execution failed",
+                    f"Bridge execution failed: {type(error).__name__}: {error}",
                     details={"execution_state": "unknown"},
                 ).as_dict(),
             )
