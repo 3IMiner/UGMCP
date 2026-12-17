@@ -1,7 +1,7 @@
 # M2 inspection contract
 
 Updated: 2026-10-02 (Asia/Shanghai).
-Tracking: [Roadmap #10, M2](https://github.com/DreamEnding/NX_MCP/issues/10).
+Tracking: [Roadmap #10, M2](https://github.com/3IMiner/UGMCP/issues/10).
 
 The status/units section below is implemented. Measurement sections are a
 reviewable design draft for the Roadmap's inspection-contract issue; they are

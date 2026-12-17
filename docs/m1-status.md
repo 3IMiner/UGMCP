@@ -1,7 +1,7 @@
 # M1 implementation and validation status
 
 Updated: 2026-10-01 (Asia/Shanghai). Initial implementation: 2026-09-30.
-Tracking spec: [Roadmap #10, M1](https://github.com/DreamEnding/NX_MCP/issues/10).
+Tracking spec: [Roadmap #10, M1](https://github.com/3IMiner/UGMCP/issues/10).
 Scope: M1 only. M2 contracts and measurement tools are not part of this change.
 
 The remaining M1 development work is implemented and locally reviewed.

@@ -1,7 +1,7 @@
 # M2 development status
 
 Updated: 2026-10-02 (Asia/Shanghai).
-Tracking: [Roadmap #10, M2](https://github.com/DreamEnding/NX_MCP/issues/10).
+Tracking: [Roadmap #10, M2](https://github.com/3IMiner/UGMCP/issues/10).
 
 This increment implements part units and MCP operation annotations. The default
 surface remains 16 tools, protocol v1 and version `0.2.0.dev0`. M1 release

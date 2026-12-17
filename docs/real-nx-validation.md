@@ -7,7 +7,7 @@ On NX 2212.3000 with embedded Python 3.10.6, a contributor ran the opt-in
 extruded a rectangle, listed the bodies, saved the part and exported STEP.
 In the same batch session, the application stayed at `APP_NONE` and committing
 an MCD rigid body failed. GUI bridge behavior on this build remains unverified.
-See [issue #19](https://github.com/DreamEnding/NX_MCP/issues/19).
+See [issue #19](https://github.com/3IMiner/UGMCP/issues/19).
 
 ## M1 development validation (2026-09-30)
 

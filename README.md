@@ -7,10 +7,10 @@
 <p align="center"><strong>Connect MCP clients to Siemens NX for local CAD automation.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/DreamEnding/NX_MCP/actions/workflows/ci.yml"><img src="https://github.com/DreamEnding/NX_MCP/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/3IMiner/UGMCP/actions/workflows/ci.yml"><img src="https://github.com/3IMiner/UGMCP/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&amp;logoColor=white" alt="Python 3.10+" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-14B8A6" alt="MIT license" /></a>
-  <a href="https://github.com/DreamEnding/NX_MCP/stargazers"><img src="https://img.shields.io/github/stars/DreamEnding/NX_MCP?style=flat&amp;color=38BDF8" alt="GitHub stars" /></a>
+  <a href="https://github.com/3IMiner/UGMCP/stargazers"><img src="https://img.shields.io/github/stars/3IMiner/UGMCP?style=flat&amp;color=38BDF8" alt="GitHub stars" /></a>
 </p>
 
 <p align="center"><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a></p>
@@ -65,8 +65,8 @@ You need **Windows**, a local native **Siemens NX** installation, **Python 3.10+
 disposable workspace for your first run.
 
 ```powershell
-git clone https://github.com/DreamEnding/NX_MCP.git
-Set-Location NX_MCP
+git clone https://github.com/3IMiner/UGMCP.git
+Set-Location UGMCP
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -e .
 New-Item -ItemType Directory -Force 'C:\NX_MCP_WORKSPACE' | Out-Null
@@ -278,13 +278,13 @@ adding tools or collecting release evidence.
 If NX MCP helps your workflow, give it a star or share your feedback in an issue.
 
 <p align="center">
-  <a href="https://star-history.com/#DreamEnding/NX_MCP&amp;Date">
+  <a href="https://star-history.com/#3IMiner/UGMCP&amp;Date">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=DreamEnding/NX_MCP&amp;type=Date&amp;theme=dark" />
-      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=DreamEnding/NX_MCP&amp;type=Date" />
-      <img width="800" alt="NX MCP GitHub star history" src="https://api.star-history.com/svg?repos=DreamEnding/NX_MCP&amp;type=Date" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=3IMiner/UGMCP&amp;type=Date&amp;theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=3IMiner/UGMCP&amp;type=Date" />
+      <img width="800" alt="NX MCP GitHub star history" src="https://api.star-history.com/svg?repos=3IMiner/UGMCP&amp;type=Date" />
     </picture>
   </a>
 </p>
 
-[Explore the chart](https://star-history.com/#DreamEnding/NX_MCP&Date)
+[Explore the chart](https://star-history.com/#3IMiner/UGMCP&Date)

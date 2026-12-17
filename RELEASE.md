@@ -1,6 +1,6 @@
 # Release checklist
 
-`0.2.0` is gated by [M1 in Roadmap #10](https://github.com/DreamEnding/NX_MCP/issues/10).
+`0.2.0` is gated by [M1 in Roadmap #10](https://github.com/3IMiner/UGMCP/issues/10).
 Keep `0.2.0.dev0` while any required evidence is missing. A successful import
 probe, hosted tests, a full C# build and historical NX results are different
 claims from release acceptance.

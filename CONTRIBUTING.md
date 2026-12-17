@@ -1,6 +1,6 @@
 # Contributing
 
-NX MCP changes are tracked against [Roadmap #10](https://github.com/DreamEnding/NX_MCP/issues/10).
+NX MCP changes are tracked against [Roadmap #10](https://github.com/3IMiner/UGMCP/issues/10).
 Check existing issues and PRs before substantial work. Keep each PR focused on one
 coherent change. New certified tools, bridge protocol changes, or more than about
 500 lines of non-test code require an issue or RFC first. Both bridges must
