@@ -1,8 +1,13 @@
+<p align="center">
+  <img src="docs/assets/readme-hero.svg" width="1200" alt="NX MCP — Siemens NX 本地 CAD 自动化" />
+</p>
+
 <h1 align="center">NX MCP</h1>
 
 <p align="center"><strong>通过 MCP 客户端连接 Siemens NX，实现本地 CAD 自动化。</strong></p>
 
 <p align="center">
+  <a href="https://github.com/3IMiner/UGMCP/actions/workflows/ci.yml"><img src="https://github.com/3IMiner/UGMCP/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&amp;logoColor=white" alt="Python 3.10+" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-14B8A6" alt="MIT license" /></a>
   <a href="https://github.com/3IMiner/UGMCP/stargazers"><img src="https://img.shields.io/github/stars/3IMiner/UGMCP?style=flat&amp;color=38BDF8" alt="GitHub stars" /></a>
@@ -106,7 +111,7 @@ $env:NX_MCP_STATE_DIR = Join-Path $env:USERPROFILE '.nx-mcp'
 $env:NX_MCP_ALLOW_UNVERIFIED_PYTHON_BRIDGE = '1'
 $env:NX_MCP_BRIDGE_STOP_FILE = Join-Path $env:NX_MCP_WORKSPACE "bridge-$([guid]::NewGuid()).stop"
 Write-Output "Stop the bridge by creating: $env:NX_MCP_BRIDGE_STOP_FILE"
-& 'C:\Program Files\Siemens\NX2506\NXBIN\run_journal.exe' (Join-Path (Get-Location) 'scripts/start_nx_bridge.py')
+& 'C:\Program Files\Siemens\NX2506\NXBIN\run_journal.exe' (Join-Path (Get-Location) 'examples/start_nx_bridge.py')
 ```
 
 命令会持续运行并处理请求。停止时，在另一个终端使用 `New-Item -ItemType File` 创建输出中显示的停止文件。
@@ -186,7 +191,7 @@ C# 桥不支持这些工具。STEP 转 USD 是[独立验证示例](docs/usd-vali
 将 `<id>` 替换为第 3 步实际返回的草图 ID。示例使用 XY 平面；
 XZ/YZ 平面的直线和矩形坐标处理目前仍需修正。
 对象列表只能验证模型结构，不能代替精确尺寸测量。
-[NX 建模指南](docs/nx-modeling.md)说明了智能体应如何处理单位、零件归属、结果验证和错误恢复。
+[NX 建模技能](skills/nx-modeling/SKILL.md)说明了智能体应如何处理单位、零件归属、结果验证和错误恢复。
 
 ## 操作边界
 
@@ -219,19 +224,19 @@ XZ/YZ 平面的直线和矩形坐标处理目前仍需修正。
 
 ## 开发
 
-在 PowerShell 7 中使用 Python 3.10+ 创建虚拟环境并安装本包：
+在 PowerShell 7 中使用仓库虚拟环境：
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e .
-python -m pip wheel . --no-deps -w dist
+python -m pip install -e ".[dev]"
+python -m pre_commit install --install-hooks
+python -m pre_commit run --all-files
+python -m mypy src/nx_mcp
+python -m pytest -q -p no:cacheprovider -m "not real_nx" --cov=nx_mcp --cov-branch --cov-fail-under=78
 ```
 
-用 `.\nx_gui_bridge\build.ps1 -NxRoot '<NX 安装目录>'` 重新构建交互式桥，
-在 CMD 中用 `installer\build_installer.cmd` 重新构建原生安装程序。
-
-仓库只保留运行源码、安装程序构建和 Markdown 文档；自动化测试/CI 目录与演示脚本不再包含，
-验证文档作为历史工程记录保留。新增工具或记录发布证据前，请阅读[贡献指南](CONTRIBUTING.md)。
+普通测试不需要 NX。CI 执行 Python 测试、覆盖率检查、打包、接口一致性检查，以及隔离的 Windows C# 测试程序。
+真实 NX 验收在专用运行器上单独执行。新增工具或收集发布证据前，请阅读[贡献指南](CONTRIBUTING.md)。
 
 ## 文档导航
 
@@ -242,7 +247,7 @@ python -m pip wheel . --no-deps -w dist
 | [架构](docs/architecture.md) | 进程边界、协议、对象生命周期与恢复 |
 | [GUI 桥接](docs/gui-bridge.md) | C# 编译、配置、加载和 NX2206 验证记录 |
 | [真实 NX 验证](docs/real-nx-validation.md) | 批处理配置、验收命令与运行证据 |
-| [NX 建模指南](docs/nx-modeling.md) | 使用现有工具的智能体建模流程 |
+| [NX 建模技能](skills/nx-modeling/SKILL.md) | 使用现有工具的智能体建模流程 |
 | [0.1 → 0.2 迁移](docs/migration-0.2.md) | 工具与参数变化 |
 | [MCP SDK v2 迁移](docs/migration-mcp-sdk-2.md) | 官方 Python SDK 依赖与客户端兼容性 |
 | [STEP → USD 验证](docs/usd-validation.md) | 独立转换与几何检查 |

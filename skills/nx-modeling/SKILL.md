@@ -13,7 +13,7 @@ A tool returning successfully is not, by itself, proof of the intended model.
 1. Discover the server's actual tool list and input/output schemas. Do not invent
    tools or assume experimental tools are available. Call `nx_status`; if the
    bridge is unavailable, report the missing prerequisite rather than attempting
-   a direct NXOpen attach. Read the [setup and validation guide](real-nx-validation.md)
+   a direct NXOpen attach. Read the [setup and validation guide](../../docs/real-nx-validation.md)
    only when setup or acceptance is requested.
 2. Establish the target part, requested changes, units, and expected result.
    Read `nx_status.units`: `mm` or `inch` is the active work part's native length
@@ -26,7 +26,7 @@ A tool returning successfully is not, by itself, proof of the intended model.
    Do not close an unrelated part or overwrite files to make a workflow proceed.
 4. Confirm that a mutation is within the user's requested task. Do not enable
    experimental or Journal flags to work around a missing capability. For current
-   support and evidence, read the [capability matrix](../README.md#capabilities-and-validation).
+   support and evidence, read the [capability matrix](../../README.md#capabilities-and-validation).
 
 ## Modeling workflow
 
@@ -66,7 +66,7 @@ default, so always choose its `save` argument deliberately when closing is reque
   inspection rather than guessing that the operation failed.
 - `not_started` alone is not permission to retry: only a documented retryable
   failure whose cause has been resolved can be reissued. Never loop on errors.
- - On `NX_ROLLBACK_FAILED`, stop writes. Read the [recovery contract](architecture.md#object-and-operation-lifecycle).
+- On `NX_ROLLBACK_FAILED`, stop writes. Read the [recovery contract](../../docs/architecture.md#object-and-operation-lifecycle).
   Discard-close/reopen only an owned disposable part or with explicit permission
   to discard unsaved work. Restarting a bridge does not repair an uncertain model.
 
