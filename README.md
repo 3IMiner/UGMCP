@@ -1,13 +1,8 @@
-<p align="center">
-  <img src="docs/assets/readme-hero.svg" width="1200" alt="NX MCP — Local CAD automation for Siemens NX" />
-</p>
-
 <h1 align="center">NX MCP</h1>
 
 <p align="center"><strong>Connect MCP clients to Siemens NX for local CAD automation.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/3IMiner/UGMCP/actions/workflows/ci.yml"><img src="https://github.com/3IMiner/UGMCP/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&amp;logoColor=white" alt="Python 3.10+" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-14B8A6" alt="MIT license" /></a>
   <a href="https://github.com/3IMiner/UGMCP/stargazers"><img src="https://img.shields.io/github/stars/3IMiner/UGMCP?style=flat&amp;color=38BDF8" alt="GitHub stars" /></a>
@@ -119,7 +114,7 @@ $env:NX_MCP_STATE_DIR = Join-Path $env:USERPROFILE '.nx-mcp'
 $env:NX_MCP_ALLOW_UNVERIFIED_PYTHON_BRIDGE = '1'
 $env:NX_MCP_BRIDGE_STOP_FILE = Join-Path $env:NX_MCP_WORKSPACE "bridge-$([guid]::NewGuid()).stop"
 Write-Output "Stop the bridge by creating: $env:NX_MCP_BRIDGE_STOP_FILE"
-& 'C:\Program Files\Siemens\NX2506\NXBIN\run_journal.exe' (Join-Path (Get-Location) 'examples/start_nx_bridge.py')
+& 'C:\Program Files\Siemens\NX2506\NXBIN\run_journal.exe' (Join-Path (Get-Location) 'scripts/start_nx_bridge.py')
 ```
 
 This command keeps running while the bridge pumps requests. To stop it, create
@@ -203,7 +198,7 @@ Use fresh output paths and confirm the intended work part before making changes.
 Replace `<id>` with the actual sketch ID from step 3. The example uses XY;
 XZ/YZ line and rectangle coordinate handling currently needs correction.
 Object lists verify model structure, not exact dimensional measurements.
-The [NX modeling skill](skills/nx-modeling/SKILL.md) describes unit handling,
+The [NX modeling guide](docs/nx-modeling.md) describes unit handling,
 part ownership, verification and recovery for agents.
 
 ## Operational boundaries
@@ -242,21 +237,22 @@ not certify native CAD behavior.
 
 ## Development
 
-Use the repository virtual environment from PowerShell 7:
+Use Python 3.10+ in a virtual environment from PowerShell 7:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
-python -m pre_commit install --install-hooks
-python -m pre_commit run --all-files
-python -m mypy src/nx_mcp
-python -m pytest -q -p no:cacheprovider -m "not real_nx" --cov=nx_mcp --cov-branch --cov-fail-under=78
+python -m pip install -e .
+python -m pip wheel . --no-deps -w dist
 ```
 
-Ordinary tests do not require NX. CI runs Python tests, coverage, packaging,
-contract parity and isolated Windows C# harnesses. Real-NX acceptance runs
-separately on a dedicated runner. See [contributing](CONTRIBUTING.md) before
-adding tools or collecting release evidence.
+Rebuild the interactive bridge against an installed NX with
+`.\nx_gui_bridge\build.ps1 -NxRoot '<NX install directory>'`, and build the
+native installer from CMD with `installer\build_installer.cmd`.
+
+The repository keeps the runtime source, installer build and Markdown
+documentation. Automated test/CI folders and demo scripts are not included;
+the validation documents remain as historical engineering evidence. See
+[contributing](CONTRIBUTING.md) before adding tools or recording release evidence.
 
 ## Documentation
 
@@ -265,7 +261,7 @@ adding tools or collecting release evidence.
 | [Architecture](docs/architecture.md) | Process boundaries, protocol, object lifecycle and recovery |
 | [GUI bridge](docs/gui-bridge.md) | C# build, configuration, loading and NX2206 evidence |
 | [Real-NX validation](docs/real-nx-validation.md) | Batch setup, acceptance commands and runtime evidence |
-| [NX modeling skill](skills/nx-modeling/SKILL.md) | Agent workflow using the existing tools |
+| [NX modeling guide](docs/nx-modeling.md) | Agent workflow using the existing tools |
 | [0.1 → 0.2 migration](docs/migration-0.2.md) | Tool and parameter changes |
 | [MCP SDK v2 migration](docs/migration-mcp-sdk-2.md) | Official Python SDK dependencies and client compatibility |
 | [STEP → USD validation](docs/usd-validation.md) | Independent conversion and geometry checks |

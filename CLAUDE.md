@@ -9,11 +9,13 @@ bridge owns NXOpen and the current NX session.
 ## Commands
 
 ```powershell
-python -m pip install -e ".[dev]"
-python -m pre_commit install --install-hooks
-python -m pytest -q -p no:cacheprovider -m "not real_nx" --basetemp .pytest-tmp
+python -m pip install -e .
 python -m nx_mcp.real_smoke --workspace D:\NX_MCP_WORKSPACE --iterations 20
 ```
+
+The interactive bridge builds with `nx_gui_bridge\build.ps1`; the native
+installer builds with `installer\build_installer.cmd`. The batch bridge journal
+is `scripts\start_nx_bridge.py` (wrapped by `scripts\start-nx-bridge.ps1`).
 
 ## Production path
 
@@ -38,7 +40,6 @@ not import them; `experimental.py` may load them only behind explicit flags.
 - Builders use create → configure → commit → `Destroy()` in `finally`.
 - Preserve the native NX exception code as `nx_code`; use stable domain error
   codes for callers.
-- New default tools require local MCP/bridge tests and a real-NX test on the
-  supported build.
-- `fake_nx` tests verify only the simulated NXOpen seam; the `real_nx` marker
-  is the release acceptance gate on the dedicated NX runner.
+- This trimmed repository keeps runtime source, installer build and Markdown
+  documentation only. Do not assume the former tests/CI/demo folders exist;
+  verify changes manually against a supported NX build.

@@ -2,14 +2,14 @@
 
 `0.2.0` is gated by [M1 in Roadmap #10](https://github.com/3IMiner/UGMCP/issues/10).
 Keep `0.2.0.dev0` while any required evidence is missing. A successful import
-probe, hosted tests, a full C# build and historical NX results are different
+probe, automated checks, a full C# build and historical NX results are different
 claims from release acceptance.
 
 ## Candidate
 
 - [ ] Changes have been reviewed against the tracking issue and repository standards.
-- [ ] Both bridge contracts pass hosted parity checks, including negative parser/drift tests.
-- [ ] Pre-commit, mypy, non-real-NX tests with branch coverage >= 78%, and wheel checks pass.
+- [ ] Both bridge contracts remain aligned, including negative parser/drift behavior.
+- [ ] The Python package installs cleanly and wheel checks pass.
 - [ ] The complete C# DLL builds against each validation installation's NX assemblies.
 - [ ] Select a reviewed, clean candidate commit and tag it as a release candidate.
       Run real NX only on that trusted ref; never on untrusted PR code.
@@ -43,9 +43,8 @@ recorded as unavailable checks, never as passing results.
 ## Version and publication
 
 - [ ] After the matrix above passes, update both `pyproject.toml` and
-      `src/nx_mcp/__init__.py` to `0.2.0`, update wheel version assertions in
-      `.github/workflows/ci.yml`, and
-      finalize `CHANGELOG.md` and the supported-build documentation.
+      `src/nx_mcp/__init__.py` to `0.2.0`, and finalize `CHANGELOG.md` and the
+      supported-build documentation.
 - [ ] Commit those final changes, tag the final candidate and rerun the local
       checks and both matrix cells. The final release commit must be the one
       named by both evidence files; an earlier candidate cannot cover new code.

@@ -3,7 +3,7 @@
     Starts the NX MCP bridge inside a batch NX session (NX 2312 here).
 
 .DESCRIPTION
-    Runs examples/start_nx_bridge.py as a Python journal through NX's own
+    Runs scripts/start_nx_bridge.py as a Python journal through NX's own
     run_journal.exe. NX boots headless, publishes .\state\bridge.json, then pumps
     bridge requests on the journal thread until the stop file appears.
 
@@ -29,7 +29,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $journal = Join-Path $NxRoot 'NXBIN\run_journal.exe'
-$script = Join-Path $repo 'examples\start_nx_bridge.py'
+$script = Join-Path $repo 'scripts\start_nx_bridge.py'
 $stopFile = Join-Path $StateDirectory 'stop.flag'
 
 foreach ($required in @($journal, $script)) {

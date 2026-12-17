@@ -49,20 +49,12 @@ NX loads an unsigned add-in only with an NX Open .NET author license
 (`dotnet_author`). Otherwise, sign the DLL with NX's `SignDotNet.exe`. Build
 to a local folder: NX locks the DLL while it is loaded.
 
-## CI validation layers
+## Validation history
 
-PRs and pushes to `master` run three checks: `quality` (pre-commit and mypy),
-`python` (all non-real-NX tests, including legacy/fake-NX/integration, branch
-coverage of at least 78%, wheel build and isolated wheel imports), and
-`windows-csharp`. Coverage XML and the wheel remain available as artifacts.
-The default pre-commit stage excludes the pytest/mypy pre-push hooks.
-
-`windows-csharp` runs `tests/test_gui_bridge_startup.py` on hosted Windows.
-It requires the in-box compiler and compiles the production `BridgeHost`,
-`Json` and `Protocol` classes with the existing NX/UI test doubles. Tests
-exercise cross-process startup, descriptor ownership/probes, ACLs and cleanup.
-The harness does not compile or exercise the full executor, dispatcher or
-protocol server against NXOpen.
+The former CI workflows and test harnesses were removed when the repository was
+trimmed to runtime source, installer build and documentation. The evidence
+below is retained as historical engineering record. Validate changes manually
+against a supported NX installation before treating them as release-ready.
 
 `compatibility.yml` runs every Monday and on manual dispatch across Ubuntu,
 Windows and macOS with Python 3.10, 3.11 and 3.12. Every combination runs all

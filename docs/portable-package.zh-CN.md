@@ -14,7 +14,7 @@ nx-mcp-portable/
     cordis.patch.yml, package.json
   workspace/                             # 空目录
   state/                                 # 空目录
-  examples/
+  scripts/start_nx_bridge.py             # 可选：批处理桥入口
   Python source of nx_mcp under Lib/site-packages/nx_mcp
   NX-MCP-Installer.exe                   # 由 installer/build_installer.cmd 构建
 ```
@@ -29,8 +29,9 @@ nx-mcp-portable/
 2. 把仓库 `src/nx_mcp/` 作为 `nx_mcp` 包复制到 `Lib/site-packages/`。
 3. 复制仓库 `nx_gui_bridge/`（含 `EntryLoader.cs` 与 `menus/`）为便携包的
    `nx-gui-bridge/`。
-4. 复制仓库 `examples/` 到便携包 `examples/`，创建空的 `workspace/` 和
-   `state/`。
+4. 创建空的 `workspace/` 和 `state/`；如需批处理桥，将仓库
+   `scripts/start_nx_bridge.py` 复制到便携包 `scripts/`，并同时复制
+   `scripts/start-nx-bridge.ps1`、`scripts/stop-nx-bridge.ps1` 以便启动和停止。
 5. 把 `installer/NativeGUI.cs`、`installer/app-icon.png` 复制到便携包的
    `setup/`，并将仓库根的 `NX-MCP-Installer.exe` 放到便携包根目录。
 6. 在便携包根目录执行安装程序（图形界面或
