@@ -79,12 +79,49 @@ Share only the evidence/probe JSON and JUnit reports; generated CAD and native
 logs remain local. These results validate this Python development tree, not
 the clean base commit or a release tag. M1's release matrix remains pending.
 
+## Inspection increment (2026-12-18)
+
+The [inspection contract](inspection-contract.md) is now settled. The three
+proposed tools are implemented in both bridges and on the certified MCP surface:
+`nx_get_bounding_box` (absolute-frame bounds; `exact: false` because UF `AskBoundingBox` is conservative), `nx_measure_volume` (exact
+mass-properties volume, `NX_NOT_SOLID` for sheet bodies) and
+`nx_measure_distance` (minimum separation, zero for self-distance). All three
+return explicit native units and work during rollback recovery.
+
+A locally installed, NX2406-validated NX MCP implementation was reviewed as
+a reference: its acceptance evidence (82 checks) and implementation corrected
+three API choices in this increment — the UF bounding box is conservative
+(`exact: false`), mass properties are requested in millimetres and scaled to
+the work part units, and distance uses the explicit `MeasureType.Minimum`
+overload with the part unit. Both bridges were updated to match.
+
+Local fake-NX tests cover dispatch, units, exactness flags, opaque-ID errors,
+native error codes and recovery behavior; MCP tests cover typed results and
+forwarding. The hosted Python/C# parity check verifies the new command names
+and parameters.
+
+On 2026-12-19 the Python batch bridge was run on NX2312 (2312.3001, embedded
+Python 3.10.12). `tests/test_real_nx.py` + `tests/test_real_nx_measurement.py`
+passed 8/8, and the two-process restart test passed 1/1. The real run caught a
+unit bug: `MeasureBodies.InformationUnit` defaults to part units, so the volume
+handler now sets `KilogramMillimeter` before scaling; `Body.GetMassProperties`
+is absent on NX2312. The C# bridge compiles against NX2312 assemblies. Details
+are in [real-NX validation](real-nx-validation.md).
+
+## Ported modeling increment (2026-12-19)
+
+Two capabilities from the locally installed `siemens-nx-mcp` reference were
+ported into the certified surface: `nx_create_block` and `nx_boolean`
+(`unite`/`subtract`/`intersect`). Both bridges implement them, the hosted parity
+check covers their commands, and the NX2312 real-NX run asserts subtract 875,
+unite 1000 and intersect 125 volumes. The tool table grew from 22 to 24; the
+porting recipe and API notes are in
+[porting-from-siemens-nx-mcp.md](porting-from-siemens-nx-mcp.md).
+
 ## Remaining
 
-The [inspection contract](inspection-contract.md) contains the implemented
-status contract plus a draft covering measurement units, coordinates, exactness,
-tolerances, accepted IDs and errors. Publish/review the inspection design issue
-before implementation. Bounding-box, volume and distance tools, numeric smoke
-assertions, independent STEP metrology, a GUI-session skill and NX2206
-compatibility notes remain pending. No measurement tool is promoted by this
-increment and M2 is not complete.
+Fresh real-NX acceptance for the whole candidate on the supported builds
+(Python batch/NX2506 and C# GUI/NX2206) at the same clean revision is still the
+release gate; the NX2312 development run is additional evidence, not a release
+certificate. A GUI-session skill and NX2206 compatibility notes remain pending.
+M2 is not complete until that evidence exists.

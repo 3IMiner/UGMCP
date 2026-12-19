@@ -13,6 +13,10 @@ from pydantic import Field
 
 from nx_mcp import __version__
 from nx_mcp.contracts import (
+    BlockResult,
+    BooleanResult,
+    BoundingBoxResult,
+    DistanceResult,
     ExportResult,
     ExtrudeResult,
     MakeSolidResult,
@@ -23,7 +27,9 @@ from nx_mcp.contracts import (
     OperationResult,
     PartResult,
     Point2D,
+    Point3D,
     StatusResult,
+    VolumeResult,
 )
 from nx_mcp.workspace import Workspace, WorkspaceViolation, validate_step_destination
 
@@ -47,7 +53,12 @@ CERTIFIED_TOOL_NAMES = {
     "nx_sketch_rectangle",
     "nx_finish_sketch",
     "nx_extrude",
+    "nx_create_block",
+    "nx_boolean",
     "nx_measure_body",
+    "nx_get_bounding_box",
+    "nx_measure_volume",
+    "nx_measure_distance",
     "nx_make_solid",
     "nx_export_stl",
     "nx_undo",
@@ -195,10 +206,55 @@ def create_certified_server(
             )
         )
 
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False))
+    async def nx_create_block(
+        length: Annotated[float, Field(gt=0, allow_inf_nan=False)],
+        width: Annotated[float, Field(gt=0, allow_inf_nan=False)],
+        height: Annotated[float, Field(gt=0, allow_inf_nan=False)],
+        origin: Point3D | None = None,
+    ) -> BlockResult:
+        """Create a block solid at a corner origin, in the work part's native units."""
+        params: dict[str, Any] = {"length": length, "width": width, "height": height}
+        if origin is not None:
+            params["origin"] = origin.model_dump()
+        return BlockResult(**await call("nx_create_block", params))
+
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True))
+    async def nx_boolean(
+        operation: Literal["unite", "subtract", "intersect"],
+        target_id: str,
+        tool_ids: list[str],
+    ) -> BooleanResult:
+        """Unite, subtract or intersect tool bodies with a target body; tools are consumed."""
+        return BooleanResult(
+            **await call(
+                "nx_boolean",
+                {"operation": operation, "target_id": target_id, "tool_ids": tool_ids},
+            )
+        )
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False))
     async def nx_measure_body(body_id: str | None = None) -> MeasureResult:
         """Measure one body: topology flags, facet counts, volume, area, bounding box."""
         return MeasureResult(**await call("nx_measure_body", {"body_id": body_id}))
+
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False))
+    async def nx_get_bounding_box(body_id: str) -> BoundingBoxResult:
+        """Measure a body's bounds in the work part's absolute Cartesian frame."""
+        return BoundingBoxResult(**await call("nx_get_bounding_box", {"body_id": body_id}))
+
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False))
+    async def nx_measure_volume(body_id: str) -> VolumeResult:
+        """Measure the exact volume of a solid body in native cubic units."""
+        return VolumeResult(**await call("nx_measure_volume", {"body_id": body_id}))
+
+    @mcp.tool(annotations=ToolAnnotations(read_only_hint=True, destructive_hint=False))
+    async def nx_measure_distance(body_id_a: str, body_id_b: str) -> DistanceResult:
+        """Measure the minimum distance between two bodies in the current work part."""
+        return DistanceResult(
+            **await call(
+                "nx_measure_distance", {"body_id_a": body_id_a, "body_id_b": body_id_b}
+            )
+        )
 
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=True))
     async def nx_make_solid(body_id: str | None = None) -> MakeSolidResult:

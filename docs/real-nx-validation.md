@@ -1,5 +1,31 @@
 # Real NX validation gate
 
+## NX2312 development validation (2026-12-19)
+
+The development tree passed the Python batch acceptance on NX 2312
+(`ugraf.exe` 2312.3001, embedded Python 3.10.12) with `run_journal.exe` and
+`examples/start_nx_bridge.py`, using `NX_MCP_ALLOW_UNVERIFIED_PYTHON_BRIDGE=1`
+for this feasibility run. Source was the dirty development tree at base
+`7ae00e5`.
+
+- `tests/test_real_nx.py tests/test_real_nx_measurement.py`: **8 passed**
+  (mm/inch units save/reopen, two certified workflow iterations, sketch-line
+  profile, unsafe-request rejections, mm/inch inspection bounds/volume/distance,
+  reverse extrusion and error cases).
+- `tests/test_real_nx_restart.py`: **1 passed** - two independently owned NX
+  processes, token rotation, descriptor removal and reconnect.
+- `nx_gui_bridge/build.ps1 -NxRoot "D:\Program Files\Siemens\NX2312"`
+  compiled the complete C# GUI bridge against NX2312 assemblies. GUI runtime
+  behavior on NX2312 was not exercised (operator load required).
+- The run exposed a real unit bug: `MeasureBodies.InformationUnit` defaults to
+  part units, so the volume handler now sets `KilogramMillimeter` explicitly
+  before converting to part units. `Body.GetMassProperties()` does not exist on
+  NX2312. A previous inch result was divided twice by 25.4^3 and failed.
+
+This validates the Python batch bridge on the recorded build. The release
+matrix (Python batch/NX2506 and C# GUI/NX2206 at the same clean candidate)
+remains the gate; NX2312 is not a release-certified build.
+
 ## NX 2212 community report (2026-11-10)
 
 On NX 2212.3000 with embedded Python 3.10.6, a contributor ran the opt-in

@@ -4,6 +4,24 @@
 
 ### Added
 
+- Ported modeling capability from the local `siemens-nx-mcp` reference:
+  `nx_create_block` (block feature at an optional corner origin) and `nx_boolean`
+  (`unite`/`subtract`/`intersect` over opaque body ids). Both bridges, typed
+  contracts, parity checks, fake-NX tests and NX2312 numeric acceptance
+  (subtract 875, unite 1000, intersect 125) are included; the mapping and
+  recipe for more ports are in `docs/porting-from-siemens-nx-mcp.md`.
+- M2 inspection tools on both bridges and the certified MCP surface:
+  `nx_get_bounding_box` (exact absolute-frame bounds), `nx_measure_volume`
+  (exact mass-properties volume, `NX_NOT_SOLID` for sheet bodies) and
+  `nx_measure_distance` (minimum separation, zero for self-distance). All three
+  return explicit native units, are read-only during rollback recovery and use
+  opaque body IDs with the shared object-registry error codes.
+- Settled inspection contract and gated real-NX numeric acceptance tests for
+  metric/inch blocks, negative extrusion and save/reopen.
+- Python batch bridge validated on NX2312 (`ugraf.exe` 2312.3001, embedded Python
+  3.10.12): 8 real-NX acceptance tests and the two-process restart test passed on
+  the development tree (10 real-NX tests now including the ported block and boolean
+  tools). The C# GUI bridge also compiles against NX2312.
 - Independent STEP B-rep checker for the canonical smoke block: explicit units,
   absolute bounds, closed-solid count and volume, with isolated OCP tests in CI.
 - M2 foundation: native work-part units in `nx_status` for both bridges, with
@@ -26,6 +44,18 @@
 
 ### Fixed
 
+- `nx_measure_volume` sets `MeasureBodies.InformationUnit` to `KilogramMillimeter`
+  before reading the volume. `NewMassProperties` reports in the part unit by
+  default, so an inch part was previously divided by 25.4^3 twice; the real
+  NX2312 acceptance run caught it. `Body.GetMassProperties()` is absent on
+  NX2312 and is no longer used.
+- Corrected the inspection tools against a locally available, NX2406-validated
+  NX MCP implementation: bounding boxes now report `exact: false` because UF
+  `AskBoundingBox` is conservative; volume uses `NewMassProperties` with mm
+  units scaled to the work part (inch parts divide by 25.4^3) instead of an
+  unverified `GetMassProperties` unit; distance uses the explicit
+  `MeasureType.Minimum` overload with the part unit instead of a null unit. Both
+  bridges dispose native measurement objects.
 - Both bridges reject unsaved parts or objects reported by NX's save status,
   preserve the native error code and undo history, and keep the part open
   when save-before-close fails.

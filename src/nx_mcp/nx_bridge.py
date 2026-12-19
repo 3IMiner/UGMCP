@@ -37,6 +37,8 @@ class NXOpenExecutor:
         "nx_finish_sketch",
         "nx_extrude",
         "nx_make_solid",
+        "nx_create_block",
+        "nx_boolean",
     }
 
     def __init__(
@@ -74,7 +76,12 @@ class NXOpenExecutor:
             "nx_sketch_rectangle": self._sketch_rectangle,
             "nx_finish_sketch": self._finish_sketch,
             "nx_extrude": self._extrude,
+            "nx_create_block": self._create_block,
+            "nx_boolean": self._boolean,
             "nx_measure_body": self._measure_body,
+            "nx_get_bounding_box": self._get_bounding_box,
+            "nx_measure_volume": self._measure_volume,
+            "nx_measure_distance": self._measure_distance,
             "nx_make_solid": self._make_solid,
             "nx_export_stl": self._export_stl,
             "nx_undo": self._undo,
@@ -87,6 +94,7 @@ class NXOpenExecutor:
         self._sync_undo_part(part_id)
         if part_id in self._unsafe_parts and not (
             method in {"nx_status", "nx_list_sketches", "nx_list_bodies", "nx_list_features"}
+            or method in {"nx_get_bounding_box", "nx_measure_volume", "nx_measure_distance"}
             or (method == "nx_close_part" and params.get("save") is False)
         ):
             raise NXToolError(
@@ -160,10 +168,14 @@ class NXOpenExecutor:
             ) from error
         bound.apply_defaults()
         values = bound.arguments
-        for field, choices in (("units", ("mm", "inch")), ("plane", ("XY", "XZ", "YZ"))):
+        for field, choices in (
+            ("units", ("mm", "inch")),
+            ("plane", ("XY", "XZ", "YZ")),
+            ("operation", ("unite", "subtract", "intersect")),
+        ):
             if field in values and values[field] not in choices:
                 raise NXToolError("NX_INVALID_ARGUMENT", f"Invalid {field}")
-        for field in ("path", "sketch_id", "body_id"):
+        for field in ("path", "sketch_id", "body_id", "body_id_a", "body_id_b", "target_id"):
             if field in values and values[field] is not None and (
                 not isinstance(values[field], str)
                 or not values[field].strip()
@@ -190,12 +202,21 @@ class NXOpenExecutor:
             a == b for a, b in zip(points["corner1"], points["corner2"], strict=True)
         ):
             raise NXToolError("NX_INVALID_ARGUMENT", "Rectangle width and height must be non-zero")
-        if "sketch_id" in values:
+        if values.get("sketch_id") is not None:
             self.objects.resolve(
                 values["sketch_id"],
                 expected_kind="sketch",
                 part_id=self._part_id(self._work_part()),
             )
+        body_fields = [
+            field
+            for field in ("body_id", "body_id_a", "body_id_b")
+            if values.get(field) is not None
+        ]
+        if body_fields:
+            part_id = self._part_id(self._work_part())
+            for field in body_fields:
+                self.objects.resolve(values[field], expected_kind="body", part_id=part_id)
 
     def _rollback(self, undo_mark: Any, original_error: Exception, part_id: str | None) -> None:
         try:
@@ -589,6 +610,103 @@ class NXOpenExecutor:
             "message": f"Extruded {self._name(sketch, 'Sketch')} by {distance}",
         }
 
+    def _positive_length(self, value: Any, name: str) -> float:
+        number = self._number(value)
+        if number <= 0:
+            raise NXToolError("NX_INVALID_ARGUMENT", f"{name} must be greater than zero")
+        return number
+
+    def _create_block(
+        self,
+        length: float,
+        width: float,
+        height: float,
+        origin: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        part = self._work_part()
+        length = self._positive_length(length, "length")
+        width = self._positive_length(width, "width")
+        height = self._positive_length(height, "height")
+        point = origin if origin is not None else {"x": 0.0, "y": 0.0, "z": 0.0}
+        if not isinstance(point, dict) or set(point) != {"x", "y", "z"}:
+            raise NXToolError("NX_INVALID_ARGUMENT", "origin must contain x, y and z")
+        corner = {axis: self._number(point[axis]) for axis in ("x", "y", "z")}
+        bodies_before = list(part.Bodies)
+        builder = part.Features.CreateBlockFeatureBuilder(self.nxopen.Features.Feature.Null)
+        try:
+            builder.Type = self.nxopen.Features.BlockFeatureBuilder.Types.OriginAndEdgeLengths
+            builder.SetOrientation(
+                self.nxopen.Vector3d(1.0, 0.0, 0.0),
+                self.nxopen.Vector3d(0.0, 1.0, 0.0),
+            )
+            builder.SetOriginAndLengths(
+                self.nxopen.Point3d(corner["x"], corner["y"], corner["z"]),
+                str(length),
+                str(width),
+                str(height),
+            )
+            feature = builder.CommitFeature()
+        finally:
+            builder.Destroy()
+        feature_bodies = list(feature.GetBodies()) if hasattr(feature, "GetBodies") else []
+        if feature_bodies:
+            body = feature_bodies[0]
+        else:
+            new_bodies = [item for item in part.Bodies if item not in bodies_before]
+            if not new_bodies:
+                raise NXToolError("NX_OPERATION_FAILED", "Block did not create a body")
+            body = new_bodies[0]
+        return {
+            "feature": self._reference(feature, "feature", part, "Block"),
+            "body": self._reference(body, "body", part, "Body"),
+            "message": f"Created a block {length} x {width} x {height}",
+        }
+
+    _BOOLEAN_TYPES = {"unite": "Unite", "subtract": "Subtract", "intersect": "Intersect"}
+
+    def _boolean(self, operation: str, target_id: str, tool_ids: list[str]) -> dict[str, Any]:
+        part = self._work_part()
+        if operation not in self._BOOLEAN_TYPES:
+            raise NXToolError(
+                "NX_INVALID_ARGUMENT", "operation must be unite, subtract or intersect"
+            )
+        if not isinstance(tool_ids, list) or not tool_ids:
+            raise NXToolError("NX_INVALID_ARGUMENT", "tool_ids must contain at least one body id")
+        if any(not isinstance(value, str) or not value for value in tool_ids):
+            raise NXToolError("NX_INVALID_ARGUMENT", "tool_ids must contain non-empty strings")
+        if target_id in tool_ids:
+            raise NXToolError("NX_INVALID_ARGUMENT", "target_id cannot also be a tool id")
+        part_id = self._part_id(part)
+        target = self.objects.resolve(target_id, expected_kind="body", part_id=part_id)
+        tools = [
+            self.objects.resolve(value, expected_kind="body", part_id=part_id)
+            for value in tool_ids
+        ]
+        target_tag = getattr(target, "Tag", None)
+        if target_tag is not None and any(
+            getattr(tool, "Tag", None) == target_tag for tool in tools
+        ):
+            raise NXToolError("NX_INVALID_ARGUMENT", "target_id cannot also be a tool id")
+        builder = part.Features.CreateBooleanBuilder(None)
+        try:
+            builder.Operation = getattr(
+                self.nxopen.Features.FeatureBooleanType, self._BOOLEAN_TYPES[operation]
+            )
+            builder.Target = target
+            builder.Tools.Add(tools)
+            feature = builder.CommitFeature()
+        finally:
+            builder.Destroy()
+        feature_bodies = list(feature.GetBodies()) if hasattr(feature, "GetBodies") else []
+        if not feature_bodies:
+            raise NXToolError("NX_OPERATION_FAILED", "Boolean did not produce a body")
+        bodies = [self._reference(body, "body", part, "Body") for body in feature_bodies]
+        return {
+            "feature": self._reference(feature, "feature", part, "Boolean"),
+            "bodies": bodies,
+            "message": f"{operation.capitalize()} committed ({len(bodies)} body/bodies)",
+        }
+
     def _measure_body(self, body_id: str | None = None) -> dict[str, Any]:
         part = self._work_part()
         body = self._resolve_body(body_id, part)
@@ -626,13 +744,153 @@ class NXOpenExecutor:
             )
         return bodies[0]
 
-    def _bounding_box(self, body: Any) -> dict[str, Any]:
+    def _part_units(self, part: Any) -> str:
+        units = getattr(part, "PartUnits", None)
+        if units == self.nxopen.BasePart.Units.Millimeters:
+            return "mm"
+        if units == self.nxopen.BasePart.Units.Inches:
+            return "inch"
+        raise NXToolError("NX_UNSUPPORTED_UNITS", "Unrecognized work part units")
+
+    # NX measures mass properties in millimetres and the reference NX2406
+    # acceptance converts to the work part units. Requesting millimetres and
+    # scaling here keeps inch parts correct without relying on the display part.
+    _MASS_PROP_UNITS = (
+        "SquareMilliMeter", "CubicMilliMeter", "Kilogram", "MilliMeter", "Newton",
+    )
+    _MM_PER_UNIT = {"mm": 1.0, "inch": 25.4}
+    _LENGTH_UNIT_NAMES = {"mm": "MilliMeter", "inch": "Inch"}
+
+    def _absolute_bounds(self, body: Any) -> tuple[dict[str, float], dict[str, float]]:
+        """Exact UF geometry bounds in the work part's absolute Cartesian frame."""
         import NXOpen.UF
 
         uf_session = NXOpen.UF.UFSession.GetUFSession()
         values = list(uf_session.ModlGeneral.AskBoundingBox(body.Tag))
+        if len(values) < 6:
+            raise NXToolError("NX_API_ERROR", "NX returned an incomplete bounding box")
         minimum = {"x": float(values[0]), "y": float(values[1]), "z": float(values[2])}
         maximum = {"x": float(values[3]), "y": float(values[4]), "z": float(values[5])}
+        for point in (minimum, maximum):
+            if not all(math.isfinite(value) for value in point.values()):
+                raise NXToolError("NX_API_ERROR", "NX returned a non-finite bounding box")
+        return minimum, maximum
+
+    def _get_bounding_box(self, body_id: str) -> dict[str, Any]:
+        part = self._work_part()
+        body = self.objects.resolve(body_id, expected_kind="body", part_id=self._part_id(part))
+        minimum, maximum = self._absolute_bounds(body)
+        return {
+            "body": self._reference(body, "body", part, "Body"),
+            "coordinate_system": "work_part_absolute",
+            "units": self._part_units(part),
+            # UF AskBoundingBox is axis-aligned in the absolute frame but
+            # conservative for curved bodies; it does not claim a tight box.
+            "exact": False,
+            "bounding_box": {
+                "minimum": minimum,
+                "maximum": maximum,
+                "dimensions": {
+                    axis: maximum[axis] - minimum[axis] for axis in ("x", "y", "z")
+                },
+            },
+            "message": f"Bounding box of {self._name(body, 'Body')}",
+        }
+
+    def _measure_volume(self, body_id: str) -> dict[str, Any]:
+        part = self._work_part()
+        body = self.objects.resolve(body_id, expected_kind="body", part_id=self._part_id(part))
+        if not bool(body.IsSolidBody):
+            raise NXToolError(
+                "NX_NOT_SOLID",
+                "Volume measurement requires a solid body.",
+                suggestion="Measure a solid body, or convert this sheet with nx_make_solid first.",
+                details={"is_sheet": bool(body.IsSheetBody)},
+            )
+        try:
+            unit_collection = part.UnitCollection
+            found = [unit_collection.FindObject(name) for name in self._MASS_PROP_UNITS]
+            props = part.MeasureManager.NewMassProperties(found, 0.999, [body])
+        except NXToolError:
+            raise
+        except Exception as error:
+            raise NXToolError(
+                "NX_API_ERROR",
+                "NX could not compute the body mass properties.",
+                nx_code=getattr(error, "ErrorCode", None),
+            ) from error
+        units = self._part_units(part)
+        try:
+            # The units array names the measurement system, but MeasureBodies
+            # reports in its InformationUnit: part units by default. Request
+            # millimetres explicitly, then scale to the work part units.
+            measure_bodies = getattr(self.nxopen, "MeasureBodies", None)
+            analysis = getattr(measure_bodies, "AnalysisUnit", None)
+            if analysis is not None:
+                props.InformationUnit = analysis.KilogramMillimeter
+            volume = float(props.Volume) / self._MM_PER_UNIT[units] ** 3
+        except Exception as error:
+            raise NXToolError(
+                "NX_API_ERROR",
+                "NX returned invalid body mass properties.",
+                nx_code=getattr(error, "ErrorCode", None),
+            ) from error
+        finally:
+            with suppress(Exception):
+                props.Dispose()
+        if not math.isfinite(volume) or volume < 0:
+            raise NXToolError("NX_API_ERROR", "NX returned an invalid body volume")
+        return {
+            "body": self._reference(body, "body", part, "Body"),
+            "volume": volume,
+            "units": f"{units}^3",
+            "exact": True,
+            "message": f"Volume of {self._name(body, 'Body')}",
+        }
+
+    def _measure_distance(self, body_id_a: str, body_id_b: str) -> dict[str, Any]:
+        part = self._work_part()
+        part_id = self._part_id(part)
+        first = self.objects.resolve(body_id_a, expected_kind="body", part_id=part_id)
+        second = self.objects.resolve(body_id_b, expected_kind="body", part_id=part_id)
+        units = self._part_units(part)
+        first_tag, second_tag = getattr(first, "Tag", None), getattr(second, "Tag", None)
+        if first is second or (
+            first_tag is not None and second_tag is not None and first_tag == second_tag
+        ):
+            distance = 0.0
+        else:
+            try:
+                unit = part.UnitCollection.FindObject(
+                    self._LENGTH_UNIT_NAMES[units]
+                )
+                measurement = part.MeasureManager.NewDistance(
+                    unit, self.nxopen.MeasureManager.MeasureType.Minimum, first, second
+                )
+                distance = float(measurement.Value)
+            except NXToolError:
+                raise
+            except Exception as error:
+                raise NXToolError(
+                    "NX_API_ERROR",
+                    "NX could not measure the distance between the bodies.",
+                    nx_code=getattr(error, "ErrorCode", None),
+                ) from error
+            if not math.isfinite(distance) or distance < 0:
+                raise NXToolError("NX_API_ERROR", "NX returned an invalid body distance")
+            with suppress(Exception):
+                measurement.Dispose()
+        return {
+            "body_a": self._reference(first, "body", part, "Body"),
+            "body_b": self._reference(second, "body", part, "Body"),
+            "distance": distance,
+            "units": units,
+            "message": f"Distance between {self._name(first, 'Body')} and "
+            f"{self._name(second, 'Body')}",
+        }
+
+    def _bounding_box(self, body: Any) -> dict[str, Any]:
+        minimum, maximum = self._absolute_bounds(body)
         return {
             "minimum": minimum,
             "maximum": maximum,

@@ -40,7 +40,7 @@ async def test_default_server_lists_only_certified_tools():
         response = await client.list_tools()
 
     assert {tool.name for tool in response.tools} == CERTIFIED_TOOL_NAMES
-    assert len(response.tools) == 19
+    assert len(response.tools) == len(CERTIFIED_TOOL_NAMES)
 
 
 @pytest.mark.asyncio
@@ -103,8 +103,14 @@ async def test_status_does_not_guess_units_from_older_bridge():
 
 @pytest.mark.asyncio
 async def test_certified_tools_publish_operation_hints():
-    read_only = {"nx_status", "nx_list_sketches", "nx_list_bodies", "nx_list_features", "nx_measure_body"}
-    destructive = {"nx_save_part", "nx_close_part", "nx_export_step", "nx_undo", "nx_make_solid", "nx_export_stl"}
+    read_only = {
+        "nx_status", "nx_list_sketches", "nx_list_bodies", "nx_list_features",
+        "nx_measure_body", "nx_get_bounding_box", "nx_measure_volume", "nx_measure_distance",
+    }
+    destructive = {
+        "nx_save_part", "nx_close_part", "nx_export_step", "nx_undo", "nx_make_solid",
+        "nx_export_stl", "nx_boolean",
+    }
     async with Client(create_server(StubBridge())) as client:
         tools = (await client.list_tools()).tools
     for tool in tools:
@@ -135,6 +141,60 @@ async def test_create_part_resolves_path_inside_workspace(tmp_path: Path):
             "nx_create_part",
             {"path": str(tmp_path / "parts" / "bracket.prt"), "units": "mm"},
         )
+    ]
+
+
+@pytest.mark.asyncio
+async def test_inspection_tools_forward_ids_and_return_typed_results():
+    body = {
+        "id": "body-1", "kind": "body", "name": "BODY(1)", "part_id": "part-1",
+    }
+    responses = {
+        "nx_get_bounding_box": {
+            "body": body,
+            "coordinate_system": "work_part_absolute",
+            "units": "mm",
+            "exact": True,
+            "bounding_box": {
+                "minimum": {"x": 0.0, "y": 0.0, "z": 0.0},
+                "maximum": {"x": 20.0, "y": 10.0, "z": 12.5},
+                "dimensions": {"x": 20.0, "y": 10.0, "z": 12.5},
+            },
+        },
+        "nx_measure_volume": {
+            "body": body, "volume": 2500.0, "units": "mm^3", "exact": True,
+        },
+        "nx_measure_distance": {
+            "body_a": body, "body_b": body, "distance": 0.0, "units": "mm",
+        },
+    }
+
+    class InspectionBridge:
+        def __init__(self):
+            self.calls = []
+
+        async def call(self, method, params):
+            self.calls.append((method, params))
+            return responses[method]
+
+    bridge = InspectionBridge()
+    async with Client(create_server(bridge)) as client:
+        box = await client.call_tool("nx_get_bounding_box", {"body_id": "body-1"})
+        volume = await client.call_tool("nx_measure_volume", {"body_id": "body-1"})
+        distance = await client.call_tool(
+            "nx_measure_distance", {"body_id_a": "body-1", "body_id_b": "body-1"}
+        )
+
+    assert not box.is_error and not volume.is_error and not distance.is_error
+    assert box.structured_content["bounding_box"]["dimensions"] == {
+        "x": 20.0, "y": 10.0, "z": 12.5,
+    }
+    assert volume.structured_content["units"] == "mm^3"
+    assert distance.structured_content["distance"] == 0.0
+    assert bridge.calls == [
+        ("nx_get_bounding_box", {"body_id": "body-1"}),
+        ("nx_measure_volume", {"body_id": "body-1"}),
+        ("nx_measure_distance", {"body_id_a": "body-1", "body_id_b": "body-1"}),
     ]
 
 
@@ -190,6 +250,12 @@ async def test_certified_tools_publish_strict_input_and_output_schemas():
         "YZ",
     ]
     assert tools["nx_extrude"].input_schema["properties"]["distance"]["exclusiveMinimum"] == 0
+    assert tools["nx_create_block"].input_schema["properties"]["length"]["exclusiveMinimum"] == 0
+    assert tools["nx_boolean"].input_schema["properties"]["operation"]["enum"] == [
+        "unite",
+        "subtract",
+        "intersect",
+    ]
     assert all(tool.output_schema is not None for tool in tools.values())
 
 
@@ -202,7 +268,7 @@ async def test_experimental_tools_require_explicit_opt_in_and_keep_journals_disa
 
     assert names > CERTIFIED_TOOL_NAMES
     assert "nx_blend" in names
-    assert "nx_measure_distance" in names
+    assert "nx_measure_angle" in names
     assert "nx_run_journal" not in names
     assert "nx_record_start" not in names
     assert "nx_record_stop" not in names

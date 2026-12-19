@@ -750,11 +750,13 @@ namespace NxMcp.GuiBridge
         {
             "nx_create_sketch", "nx_sketch_line", "nx_sketch_rectangle", "nx_finish_sketch", "nx_extrude",
             "nx_make_solid",
+            "nx_create_block", "nx_boolean",
         };
 
         private static readonly HashSet<string> Queries = new HashSet<string>
         {
             "nx_status", "nx_list_sketches", "nx_list_bodies", "nx_list_features", "nx_measure_body",
+            "nx_get_bounding_box", "nx_measure_volume", "nx_measure_distance",
         };
 
         private readonly Session session;
@@ -785,7 +787,12 @@ namespace NxMcp.GuiBridge
             Add("nx_sketch_rectangle", SketchRectangle, "sketch_id", "corner1", "corner2");
             Add("nx_finish_sketch", FinishSketch, "sketch_id");
             Add("nx_extrude", Extrude, "sketch_id", "distance", Opt("reverse", false));
+            Add("nx_create_block", CreateBlock, "length", "width", "height", Opt("origin", null));
+            Add("nx_boolean", BooleanOp, "operation", "target_id", "tool_ids");
             Add("nx_measure_body", MeasureBody, Opt("body_id", null));
+            Add("nx_get_bounding_box", GetBoundingBox, "body_id");
+            Add("nx_measure_volume", MeasureVolume, "body_id");
+            Add("nx_measure_distance", MeasureDistance, "body_id_a", "body_id_b");
             Add("nx_make_solid", MakeSolid, Opt("body_id", null));
             Add("nx_export_stl", ExportStl, "path", Opt("body_id", null));
             Add("nx_undo", Undo);
@@ -925,7 +932,8 @@ namespace NxMcp.GuiBridge
         {
             CheckChoice(values, "units", "mm", "inch");
             CheckChoice(values, "plane", "XY", "XZ", "YZ");
-            foreach (string field in new[] { "path", "sketch_id", "body_id" })
+            CheckChoice(values, "operation", "unite", "subtract", "intersect");
+            foreach (string field in new[] { "path", "sketch_id", "body_id", "body_id_a", "body_id_b", "target_id" })
             {
                 if (values.ContainsKey(field) && values[field] != null)
                 {
@@ -981,6 +989,13 @@ namespace NxMcp.GuiBridge
             if (values.ContainsKey("body_id") && values["body_id"] != null)
             {
                 objects.Resolve((string)values["body_id"], "body", PartId(WorkPart(true)));
+            }
+            foreach (string field in new[] { "body_id_a", "body_id_b" })
+            {
+                if (values.ContainsKey(field) && values[field] != null)
+                {
+                    objects.Resolve((string)values[field], "body", PartId(WorkPart(true)));
+                }
             }
         }
 
@@ -1528,9 +1543,152 @@ namespace NxMcp.GuiBridge
                 "message", "Extruded " + Name(sketch, "Sketch") + " by " + FormatNumber(values["distance"]));
         }
 
+        private static double Positive(object value, string name)
+        {
+            double number = Number(value);
+            if (number <= 0)
+            {
+                throw Invalid(name + " must be greater than zero");
+            }
+            return number;
+        }
+
+        private Dictionary<string, object> CreateBlock(Dictionary<string, object> values)
+        {
+            Part part = WorkPart(true);
+            double length = Positive(values["length"], "length");
+            double width = Positive(values["width"], "width");
+            double height = Positive(values["height"], "height");
+            double x = 0.0, y = 0.0, z = 0.0;
+            if (values.ContainsKey("origin") && values["origin"] != null)
+            {
+                var origin = values["origin"] as Dictionary<string, object>;
+                if (origin == null || origin.Count != 3 || !origin.ContainsKey("x") ||
+                    !origin.ContainsKey("y") || !origin.ContainsKey("z"))
+                {
+                    throw Invalid("origin must contain x, y and z");
+                }
+                x = Number(origin["x"]);
+                y = Number(origin["y"]);
+                z = Number(origin["z"]);
+            }
+            var before = new List<Body>();
+            foreach (Body candidate in part.Bodies) before.Add(candidate);
+            Feature feature;
+            BlockFeatureBuilder builder = part.Features.CreateBlockFeatureBuilder(null);
+            try
+            {
+                builder.Type = NXOpen.Features.BlockFeatureBuilder.Types.OriginAndEdgeLengths;
+                builder.SetOrientation(new Vector3d(1.0, 0.0, 0.0), new Vector3d(0.0, 1.0, 0.0));
+                builder.SetOriginAndLengths(
+                    new Point3d(x, y, z),
+                    FormatNumber(length), FormatNumber(width), FormatNumber(height));
+                feature = builder.CommitFeature();
+            }
+            finally
+            {
+                builder.Destroy();
+            }
+            Body body = null;
+            Body[] created = feature.GetBodies();
+            if (created != null && created.Length > 0)
+            {
+                body = created[0];
+            }
+            else
+            {
+                foreach (Body candidate in part.Bodies)
+                {
+                    if (!before.Contains(candidate)) { body = candidate; break; }
+                }
+                if (body == null)
+                {
+                    throw new NxToolError("NX_OPERATION_FAILED", "Block did not create a body");
+                }
+            }
+            return Result(
+                "feature", Reference(feature, "feature", part, "Block"),
+                "body", Reference(body, "body", part, "Body"),
+                "message", "Created a block " + FormatNumber(length) + " x " +
+                    FormatNumber(width) + " x " + FormatNumber(height));
+        }
+
+        private Dictionary<string, object> BooleanOp(Dictionary<string, object> values)
+        {
+            Part part = WorkPart(true);
+            string operation = (string)values["operation"];
+            string targetId = (string)values["target_id"];
+            var rawTools = values["tool_ids"] as List<object>;
+            if (rawTools == null || rawTools.Count == 0)
+            {
+                throw Invalid("tool_ids must contain at least one body id");
+            }
+            var toolIds = new List<string>();
+            foreach (object raw in rawTools)
+            {
+                string id = raw as string;
+                if (id == null || id.Length == 0)
+                {
+                    throw Invalid("tool_ids must contain non-empty strings");
+                }
+                toolIds.Add(id);
+            }
+            if (toolIds.Contains(targetId))
+            {
+                throw Invalid("target_id cannot also be a tool id");
+            }
+            string partId = PartId(part);
+            Body target = (Body)objects.Resolve(targetId, "body", partId);
+            var tools = new List<Body>();
+            foreach (string id in toolIds)
+            {
+                Body tool = (Body)objects.Resolve(id, "body", partId);
+                if (tool.Tag == target.Tag)
+                {
+                    throw Invalid("target_id cannot also be a tool id");
+                }
+                tools.Add(tool);
+            }
+            Feature feature;
+            BooleanBuilder builder = part.Features.CreateBooleanBuilder(null);
+            try
+            {
+                string kind = operation == "unite" ? "Unite" :
+                    operation == "subtract" ? "Subtract" : "Intersect";
+                builder.Operation = (NXOpen.Features.Feature.BooleanType)Enum.Parse(
+                    typeof(NXOpen.Features.Feature.BooleanType), kind);
+                builder.Target = target;
+                builder.Tools.Add(tools.ToArray());
+                feature = builder.CommitFeature();
+            }
+            finally
+            {
+                builder.Destroy();
+            }
+            Body[] bodies = feature.GetBodies();
+            if (bodies == null || bodies.Length == 0)
+            {
+                throw new NxToolError("NX_OPERATION_FAILED", "Boolean did not produce a body");
+            }
+            var references = new List<object>();
+            foreach (Body body in bodies)
+            {
+                references.Add(Reference(body, "body", part, "Body"));
+            }
+            return Result(
+                "feature", Reference(feature, "feature", part, "Boolean"),
+                "bodies", references,
+                "message", operation.Substring(0, 1).ToUpperInvariant() + operation.Substring(1) +
+                    " committed (" + references.Count + " body/bodies)");
+        }
         private Body ResolveBody(Dictionary<string, object> values, Part part)
         {
-            string bodyId = values.ContainsKey("body_id") ? values["body_id"] as string : null;
+            return ResolveBodyId(values, "body_id", part);
+        }
+
+        private Body ResolveBodyId(Dictionary<string, object> values, string field, Part part)
+        {
+            string bodyId = values.ContainsKey(field) ? values[field] as string : null;
             if (bodyId != null)
             {
                 return (Body)objects.Resolve(bodyId, "body", PartId(part));
@@ -1550,6 +1708,180 @@ namespace NxMcp.GuiBridge
                     "NX_AMBIGUOUS_BODY", "The work part contains more than one body; pass body_id.");
             }
             return bodies[0];
+        }
+
+        private string Units(Part part)
+        {
+            if (part.PartUnits == BasePart.Units.Millimeters) return "mm";
+            if (part.PartUnits == BasePart.Units.Inches) return "inch";
+            throw new NxToolError("NX_UNSUPPORTED_UNITS", "Unrecognized work part units");
+        }
+
+        // NX measures mass properties in millimetres; scale to the work part units.
+        private static readonly string[] MassPropUnits =
+        {
+            "SquareMilliMeter", "CubicMilliMeter", "Kilogram", "MilliMeter", "Newton",
+        };
+
+        private static double MmPerUnit(string units)
+        {
+            return units == "mm" ? 1.0 : 25.4;
+        }
+
+        private static void CheckFinite(double value, string what)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                throw new NxToolError("NX_API_ERROR", "NX returned a non-finite " + what);
+            }
+        }
+
+        private Dictionary<string, object> GetBoundingBox(Dictionary<string, object> values)
+        {
+            Part part = WorkPart(true);
+            Body body = ResolveBodyId(values, "body_id", part);
+            double[] box = new double[6];
+            UFSession.GetUFSession().Modl.AskBoundingBox(body.Tag, box);
+            for (int index = 0; index < box.Length; index++)
+            {
+                CheckFinite(box[index], "bounding box coordinate");
+            }
+            var minimum = Result("x", box[0], "y", box[1], "z", box[2]);
+            var maximum = Result("x", box[3], "y", box[4], "z", box[5]);
+            var dimensions = Result(
+                "x", box[3] - box[0], "y", box[4] - box[1], "z", box[5] - box[2]);
+            return Result(
+                "body", Reference(body, "body", part, "Body"),
+                "coordinate_system", "work_part_absolute",
+                "units", Units(part),
+                // UF AskBoundingBox is absolute-frame aligned but conservative
+                // for curved bodies, so it is not a tight box.
+                "exact", false,
+                "bounding_box", Result(
+                    "minimum", minimum, "maximum", maximum, "dimensions", dimensions),
+                "message", "Bounding box of " + Name(body, "Body"));
+        }
+
+        private Dictionary<string, object> MeasureVolume(Dictionary<string, object> values)
+        {
+            Part part = WorkPart(true);
+            Body body = ResolveBodyId(values, "body_id", part);
+            if (!body.IsSolidBody)
+            {
+                var details = new Dictionary<string, object>();
+                details["is_sheet"] = body.IsSheetBody;
+                throw new NxToolError(
+                    "NX_NOT_SOLID",
+                    "Volume measurement requires a solid body.",
+                    "Measure a solid body, or convert this sheet with nx_make_solid first.",
+                    null, false, details);
+            }
+            IDisposable disposable = null;
+            NXOpen.ScCollector collector = null;
+            double volumeMm;
+            try
+            {
+                var found = new NXOpen.Unit[MassPropUnits.Length];
+                for (int index = 0; index < MassPropUnits.Length; index++)
+                {
+                    found[index] = part.UnitCollection.FindObject(MassPropUnits[index]);
+                }
+                collector = part.ScCollectors.CreateCollector();
+                var rule = part.ScRuleFactory.CreateRuleBodyDumb(new NXOpen.Body[] { body }, true);
+                collector.ReplaceRules(new NXOpen.SelectionIntentRule[] { rule }, false);
+                var props = part.MeasureManager.NewMassProperties(
+                    found, 0.999, collector);
+                disposable = props as IDisposable;
+                // The units array names the measurement system, but the
+                // report uses InformationUnit (part units by default).
+                // Request millimetres explicitly, then scale to part units.
+                props.InformationUnit =
+                    NXOpen.MeasureBodies.AnalysisUnit.KilogramMillimeter;
+                volumeMm = props.Volume;
+            }
+            catch (NxToolError)
+            {
+                throw;
+            }
+            catch (Exception error)
+            {
+                NXException native = error as NXException;
+                throw new NxToolError(
+                    "NX_API_ERROR", "NX could not compute the body mass properties.", null,
+                    native != null ? (object)native.ErrorCode : null, false, null);
+            }
+            finally
+            {
+                if (disposable != null)
+                {
+                    try { disposable.Dispose(); } catch (Exception) { }
+                }
+            }
+            double volume = volumeMm / Math.Pow(MmPerUnit(Units(part)), 3);
+            CheckFinite(volume, "body volume");
+            if (volume < 0)
+            {
+                throw new NxToolError("NX_API_ERROR", "NX returned an invalid body volume");
+            }
+            string units = Units(part);
+            return Result(
+                "body", Reference(body, "body", part, "Body"),
+                "volume", volume,
+                "units", units + "^3",
+                "exact", true,
+                "message", "Volume of " + Name(body, "Body"));
+        }
+
+        private Dictionary<string, object> MeasureDistance(Dictionary<string, object> values)
+        {
+            Part part = WorkPart(true);
+            string partId = PartId(part);
+            Body first = (Body)objects.Resolve((string)values["body_id_a"], "body", partId);
+            Body second = (Body)objects.Resolve((string)values["body_id_b"], "body", partId);
+            string units = Units(part);
+            double distance;
+            if (first == second || first.Tag == second.Tag)
+            {
+                distance = 0.0;
+            }
+            else
+            {
+                try
+                {
+                    // A null Unit selects the part native length units; the
+                    // three-argument overload creates a minimum-distance measure.
+                    NXOpen.Unit unit = part.UnitCollection.FindObject(
+                        units == "mm" ? "MilliMeter" : "Inch");
+                    using (var measurement =
+                        part.MeasureManager.NewDistance(
+                            unit, NXOpen.MeasureManager.MeasureType.Minimum, first, second))
+                    {
+                        distance = measurement.Value;
+                    }
+                }
+                catch (NxToolError)
+                {
+                    throw;
+                }
+                catch (Exception error)
+                {
+                    NXException native = error as NXException;
+                    throw new NxToolError(
+                        "NX_API_ERROR", error.Message, null,
+                        native != null ? (object)native.ErrorCode : null, false, null);
+                }
+                CheckFinite(distance, "body distance");
+                if (distance < 0)
+                {
+                    throw new NxToolError("NX_API_ERROR", "NX returned an invalid body distance");
+                }
+            }
+            return Result(
+                "body_a", Reference(first, "body", part, "Body"),
+                "body_b", Reference(second, "body", part, "Body"),
+                "distance", distance,
+                "units", units,
+                "message", "Distance between " + Name(first, "Body") + " and " + Name(second, "Body"));
         }
 
         private Dictionary<string, object> MeasureBody(Dictionary<string, object> values)

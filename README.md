@@ -19,15 +19,16 @@
 
 ---
 
-NX MCP exposes 19 typed tools for creating parts, drawing sketches, extruding
+NX MCP exposes 24 typed tools for creating parts, drawing sketches, extruding
 solids, inspecting and measuring model objects, and exporting STEP or STL. A Python MCP server runs
 outside NX; a local bridge executes NXOpen calls inside the NX process.
 
 > [!IMPORTANT]
 >
 > **Development preview — `0.2.0.dev0`.** Historical validation covers Python
-> batch mode on NX2506 and the C# GUI bridge on NX2206. Release acceptance for
-> the same clean candidate on both environments is still pending.
+> batch mode on NX2506 and the C# GUI bridge on NX2206; the development tree
+> also passed Python batch acceptance on NX2312 (2026-12-19). Release acceptance
+> for the same clean candidate on both environments is still pending.
 > See [capabilities and validation](#capabilities-and-validation).
 
 | Sketch & model | Inspect & recover | Save & exchange |
@@ -159,7 +160,7 @@ that both processes use the same absolute `NX_MCP_STATE_DIR`.
 
 ## Tools
 
-The default `tools/list` contains exactly **19 tools**:
+The default `tools/list` contains exactly **24 tools**:
 
 | Area | Tools |
 | --- | --- |
@@ -167,9 +168,9 @@ The default `tools/list` contains exactly **19 tools**:
 | Part files | `nx_create_part`, `nx_open_part`, `nx_save_part`, `nx_close_part` |
 | Export | `nx_export_step` |
 | Inspection | `nx_list_sketches`, `nx_list_bodies`, `nx_list_features` |
-| Measurement | `nx_measure_body` |
+| Measurement | `nx_measure_body`, `nx_get_bounding_box`, `nx_measure_volume`, `nx_measure_distance` |
 | Sketches | `nx_create_sketch`, `nx_sketch_line`, `nx_sketch_rectangle`, `nx_finish_sketch` |
-| Modeling | `nx_extrude`, `nx_make_solid` |
+| Modeling | `nx_extrude`, `nx_make_solid`, `nx_create_block`, `nx_boolean` |
 | Export (mesh) | `nx_export_stl` |
 | Recovery and view | `nx_undo`, `nx_fit_view` |
 
@@ -229,9 +230,9 @@ Default availability, automated tests and real-NX acceptance are separate claims
 
 | Area | Evidence and remaining boundary |
 | --- | --- |
-| Default modeling workflow | Development-tree NX2506 batch acceptance; clean release-candidate matrix pending |
+| Default modeling workflow | Development-tree NX2506 and NX2312 batch acceptance; clean release-candidate matrix pending |
 | Interactive GUI bridge | Historical NX2206 acceptance; matching current-candidate acceptance pending |
-| Native units | Metric/inch save/reopen verified on development-tree Python/NX2506; GUI runtime validation pending |
+| Native units | Metric/inch save/reopen and exact volume verified on development-tree Python/NX2506 and NX2312; GUI runtime validation pending |
 | Failure and recovery paths | Local fault-injection tests; no blanket real-NX acceptance of every error branch |
 | Legacy tools and USD conversion | Outside the default tool surface; separate validation requirements |
 
@@ -269,7 +270,8 @@ adding tools or collecting release evidence.
 | [0.1 → 0.2 migration](docs/migration-0.2.md) | Tool and parameter changes |
 | [MCP SDK v2 migration](docs/migration-mcp-sdk-2.md) | Official Python SDK dependencies and client compatibility |
 | [STEP → USD validation](docs/usd-validation.md) | Independent conversion and geometry checks |
-| [Inspection contract](docs/inspection-contract.md) | Implemented units and proposed measurement APIs |
+| [Inspection contract](docs/inspection-contract.md) | Implemented units, bounds, volume and distance contracts |
+| [Porting from siemens-nx-mcp](docs/porting-from-siemens-nx-mcp.md) | How reference tools map onto this project and how to port more |
 
 [Changelog](CHANGELOG.md) · [Release checklist](RELEASE.md) · [Security policy](SECURITY.md) · [MIT license](LICENSE)
 

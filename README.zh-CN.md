@@ -19,7 +19,7 @@
 
 ---
 
-NX MCP 提供 19 个具有类型定义的工具，用于创建零件、绘制草图、拉伸实体、查询与测量模型对象，以及导出 STEP 或 STL。
+NX MCP 提供 24 个具有类型定义的工具，用于创建零件、绘制草图、拉伸实体、布尔运算、查询与测量模型对象，以及导出 STEP 或 STL。
 Python MCP 服务在 NX 进程外运行，本地桥接程序在 NX 进程内执行 NXOpen 调用。
 
 > [!IMPORTANT]
@@ -148,7 +148,7 @@ Journal 会自动加载当前仓库的 `src/`；默认 Python 桥无需在 NX �
 
 ## 工具列表
 
-默认 `tools/list` 仅包含以下 **19 个工具**：
+默认 `tools/list` 仅包含以下 **24 个工具**：
 
 | 类别 | 工具 |
 | --- | --- |
@@ -156,9 +156,9 @@ Journal 会自动加载当前仓库的 `src/`；默认 Python 桥无需在 NX �
 | 零件文件 | `nx_create_part`、`nx_open_part`、`nx_save_part`、`nx_close_part` |
 | 导出 | `nx_export_step` |
 | 对象查询 | `nx_list_sketches`、`nx_list_bodies`、`nx_list_features` |
-| 测量 | `nx_measure_body` |
+| 测量 | `nx_measure_body`、`nx_get_bounding_box`、`nx_measure_volume`、`nx_measure_distance` |
 | 草图 | `nx_create_sketch`、`nx_sketch_line`、`nx_sketch_rectangle`、`nx_finish_sketch` |
-| 建模 | `nx_extrude`、`nx_make_solid` |
+| 建模 | `nx_extrude`、`nx_make_solid`、`nx_create_block`、`nx_boolean` |
 | 导出（网格） | `nx_export_stl` |
 | 恢复与视图 | `nx_undo`、`nx_fit_view` |
 
@@ -212,9 +212,9 @@ XZ/YZ 平面的直线和矩形坐标处理目前仍需修正。
 
 | 范围 | 已有证据与待验证边界 |
 | --- | --- |
-| 默认建模流程 | 开发工作区已通过 NX2506 批处理验收；干净发布候选的完整矩阵仍待验证 |
+| 默认建模流程 | 开发工作区已通过 NX2506 与 NX2312 批处理验收；干净发布候选的完整矩阵仍待验证 |
 | 交互式 GUI 桥 | 有 NX2206 历史验收记录；当前对应候选版本仍待验收 |
-| 原生单位 | 开发工作区的 Python/NX2506 已验证毫米及英寸零件保存后重开；GUI 运行验证待完成 |
+| 原生单位 | 开发工作区的 Python/NX2506 与 NX2312 已验证毫米及英寸零件保存后重开与精确体积；GUI 运行验证待完成 |
 | 失败与恢复分支 | 有本地故障注入测试；并非所有错误分支都完成了真实 NX 验收 |
 | 旧版工具与 USD 转换 | 不属于默认工具接口，分别有独立验证要求 |
 
@@ -251,7 +251,8 @@ python -m pytest -q -p no:cacheprovider -m "not real_nx" --cov=nx_mcp --cov-bran
 | [0.1 → 0.2 迁移](docs/migration-0.2.md) | 工具与参数变化 |
 | [MCP SDK v2 迁移](docs/migration-mcp-sdk-2.md) | 官方 Python SDK 依赖与客户端兼容性 |
 | [STEP → USD 验证](docs/usd-validation.md) | 独立转换与几何检查 |
-| [查询与测量约定](docs/inspection-contract.md) | 已实现的单位约定和测量 API 提案 |
+| [查询与测量约定](docs/inspection-contract.md) | 已实现的单位、包围盒、体积与距离约定 |
+| [从 siemens-nx-mcp 移植](docs/porting-from-siemens-nx-mcp.md) | 参考工具如何映射到本项目、如何继续移植 |
 
 [变更记录](CHANGELOG.md) · [发布检查清单](RELEASE.md) · [安全策略](SECURITY.md) · [MIT 许可证](LICENSE)
 
