@@ -56,6 +56,13 @@ nx-mcp-portable/
    如果 EXE 位于解压后的便携包根目录，则直接使用旁边的目录，不触发解压。
    `--extract` 可以只做解压并打印路径。
 
+## AI 助手客户端接线
+
+安装器界面会自动检测本机已安装的 AI 助手/MCP 客户端（WorkBuddy、Codex、
+Claude Code、CodeBuddy、DeepSeek Harness/DSH、Cursor、Claude Desktop、
+VS Code、Windsurf）并默认勾选已检测项；安装时把 `nx-mcp-portable` 写入所选
+客户端的 MCP 配置，卸载时移除。详见 [installer/README.zh-CN.md](../installer/README.zh-CN.md)。
+
 ## 发布到 GitHub Releases
 
 - Git 仓库只提交源码、文档、安装程序源码和构建/打包脚本。

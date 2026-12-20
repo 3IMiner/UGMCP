@@ -4,6 +4,12 @@
 
 ### Added
 
+- Installer now offers multi-client MCP configuration: it detects installed AI
+  assistants (WorkBuddy, Codex, Claude Code, CodeBuddy, DeepSeek Harness/DSH,
+  Cursor, Claude Desktop, VS Code, Windsurf) and writes `nx-mcp-portable` into
+  the selected clients' MCP configs (JSON `mcpServers` or Codex TOML), removing
+  it on uninstall and backing up each edited config once. Also fixes the NX
+  process check to recognize `ugraf` so installing while NX is open is blocked.
 - `nx_mcp.real_runner` (`nx-mcp-accept`): Python-only one-command real-NX
   acceptance for any installed NX root (runtime probe, MCP acceptance,
   two-process restart, evidence JSON). Verified on NX2312 and NX2412 on

@@ -27,6 +27,7 @@ internal static class NativeInstaller
     private const string MenuDirName = "NXMCP";
     private const string PayloadResource = "NxMcpPortablePayload.zip";
     private const string PayloadStamp = "nx-mcp-0.2.0.dev0-v1.1";
+    private const string McpServerId = "nx-mcp-portable";
     private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
     private static readonly string[] NxProps = { "UGII_BASE_DIR", "INSTALLDIR", "InstallDir", "InstallPath" };
     private static readonly string[] MenuApps =
@@ -98,8 +99,10 @@ internal static class NativeInstaller
             BuildBridge(root, Console.WriteLine);
             InstallMenus(root, Console.WriteLine);
             UpdateRecords(root, false, Console.WriteLine);
-            WireDsh(false, Console.WriteLine);
-            Console.WriteLine("安装完成。请重启 NX；若 DSH 正在运行，重载后加载新接线。");
+            var selected = new List<string>();
+            foreach (var spec in GetClientSpecs()) if (spec.Detected) selected.Add(spec.Id);
+            InstallClients(selected, Console.WriteLine);
+            Console.WriteLine("安装完成。请重启 NX，并重载/重启对应的 AI 助手。");
             return;
         }
         if (args.Length > 0 && Eq(args[0], "--uninstall") && args.Length > 1)
@@ -107,8 +110,8 @@ internal static class NativeInstaller
             var root = Normalize(string.Join(" ", args, 1, args.Length - 1));
             UninstallMenus(root, Console.WriteLine);
             UpdateRecords(root, true, Console.WriteLine);
-            WireDsh(true, Console.WriteLine);
-            Console.WriteLine("卸载完成。请重启 NX 并重载 DSH。");
+            UninstallClients(Console.WriteLine);
+            Console.WriteLine("卸载完成。请重启 NX 并重载 AI 助手。");
             return;
         }
 
@@ -204,6 +207,7 @@ internal static class NativeInstaller
         private readonly Button uninstallBtn = new Button();
         private readonly Button statusBtn = new Button();
         private readonly Button detectBtn = new Button();
+        private readonly FlowLayoutPanel clientPanel = new FlowLayoutPanel();
         private readonly Panel footer = new Panel();
         private readonly Label statusLamp = new Label();
         private readonly Label statusLabel = new Label();
@@ -214,7 +218,7 @@ internal static class NativeInstaller
         public MainForm()
         {
             Text = Title;
-            ClientSize = new Size(460, 320);
+            ClientSize = new Size(460, 470);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -289,8 +293,18 @@ internal static class NativeInstaller
             Controls.Add(uninstallBtn);
             Controls.Add(statusBtn);
 
-            logBox.Location = new Point(16, 134);
-            logBox.Size = new Size(428, 142);
+            var clientLabel = new Label { Text = "AI 助手 / MCP 客户端（自动检测，可多选）", AutoSize = true, Location = new Point(16, 130) };
+            clientPanel.Location = new Point(16, 150);
+            clientPanel.Size = new Size(428, 76);
+            clientPanel.FlowDirection = FlowDirection.LeftToRight;
+            clientPanel.WrapContents = true;
+            clientPanel.AutoScroll = true;
+            clientPanel.BackColor = Color.FromArgb(248, 250, 253);
+            Controls.Add(clientLabel);
+            Controls.Add(clientPanel);
+
+            logBox.Location = new Point(16, 236);
+            logBox.Size = new Size(428, 172);
             logBox.Multiline = true;
             logBox.ReadOnly = true;
             logBox.ScrollBars = ScrollBars.Vertical;
@@ -370,10 +384,11 @@ internal static class NativeInstaller
                 return;
             }
             var message = uninstall
-                ? "确定卸载所选 NX MCP 菜单并撤销 DSH 接线吗？"
+                ? "确定卸载所选 NX MCP 菜单并撤销 AI 助手接线吗？"
                 : "确定安装 NX MCP 到所选版本吗？";
             if (MessageBox.Show(this, message + "\n\n" + root,
                     Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+            var selectedClients = SelectedClientIds();
 
             Run(log =>
             {
@@ -391,22 +406,63 @@ internal static class NativeInstaller
                     InstallMenus(root, log);
                 }
                 UpdateRecords(root, uninstall, log);
-                WireDsh(uninstall, log);
+                if (uninstall) UninstallClients(log);
+                else InstallClients(selectedClients, log);
                 log(uninstall
-                    ? "卸载完成。请重启 NX 并重载 DSH。"
-                    : "安装完成。请重启 NX；若 DSH 正在运行，重载后加载新接线。");
+                    ? "卸载完成。请重启 NX 并重载 AI 助手。"
+                    : "安装完成。请重启 NX，并重载/重启对应的 AI 助手。");
             }, null);
         }
 
         private void Detect(Action<string> log)
         {
             var roots = DetectNx(log);
+            var specs = GetClientSpecs();
             if (InvokeRequired)
             {
-                BeginInvoke(new Action(() => FillList(roots)));
+                BeginInvoke(new Action(() => { FillList(roots); FillClients(specs); }));
             }
-            else FillList(roots);
+            else
+            {
+                FillList(roots);
+                FillClients(specs);
+            }
+            var names = new List<string>();
+            foreach (var spec in specs) if (spec.Detected) names.Add(spec.Name);
+            log("检测到 AI 助手/MCP 客户端: " + (names.Count > 0 ? string.Join(", ", names.ToArray()) : "无（可手动勾选）"));
             log("检测完成，共 " + roots.Count + " 个 NX 安装。");
+        }
+
+        private void FillClients(List<McpClientSpec> specs)
+        {
+            clientPanel.SuspendLayout();
+            foreach (Control c in clientPanel.Controls) c.Dispose();
+            clientPanel.Controls.Clear();
+            foreach (var spec in specs)
+            {
+                var cb = new CheckBox
+                {
+                    Text = spec.Name + (spec.Detected ? "" : "（未检测）"),
+                    AutoSize = true,
+                    Tag = spec.Id,
+                    Checked = spec.Detected,
+                    ForeColor = spec.Detected ? Color.FromArgb(30, 41, 59) : Color.FromArgb(148, 163, 184),
+                    Margin = new Padding(2, 2, 12, 2)
+                };
+                clientPanel.Controls.Add(cb);
+            }
+            clientPanel.ResumeLayout();
+        }
+
+        private List<string> SelectedClientIds()
+        {
+            var ids = new List<string>();
+            foreach (Control c in clientPanel.Controls)
+            {
+                var cb = c as CheckBox;
+                if (cb != null && cb.Checked) ids.Add(Convert.ToString(cb.Tag));
+            }
+            return ids;
         }
 
         private void FillList(List<string> roots)
@@ -486,7 +542,7 @@ internal static class NativeInstaller
         {
             foreach (var c in new Control[]
             {
-                detectBtn, browseBtn, installBtn, uninstallBtn, statusBtn, list
+                detectBtn, browseBtn, installBtn, uninstallBtn, statusBtn, list, clientPanel
             }) c.Enabled = enabled;
         }
 
@@ -661,7 +717,11 @@ internal static class NativeInstaller
     {
         foreach (var p in Process.GetProcesses())
         {
-            try { if (Eq(p.ProcessName, "nx")) return true; }
+            try
+            {
+                string name = p.ProcessName.ToLowerInvariant();
+                if (name == "ugraf" || name == "nx" || name == "run_journal") return true;
+            }
             catch { }
         }
         return false;
@@ -877,6 +937,220 @@ internal static class NativeInstaller
     }
 
     // ------------------------------------------------------------ DSH bundle 接线 ---
+
+    private sealed class McpClientSpec
+    {
+        public string Id;
+        public string Name;
+        public string Kind;
+        public string ConfigPath;
+        public bool Detected;
+    }
+
+    private static List<McpClientSpec> GetClientSpecs()
+    {
+        string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        string appdata = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        var specs = new List<McpClientSpec>();
+        Action<string, string, string, string, bool> add = (id, name, kind, path, detected) =>
+        {
+            specs.Add(new McpClientSpec { Id = id, Name = name, Kind = kind, ConfigPath = path, Detected = detected });
+        };
+        add("workbuddy", "WorkBuddy", "json", Path.Combine(home, ".workbuddy", "mcp.json"),
+            Directory.Exists(Path.Combine(home, ".workbuddy")) || Directory.Exists(Path.Combine(appdata, "WorkBuddy")));
+        add("codex", "Codex", "toml", Path.Combine(home, ".codex", "config.toml"),
+            Directory.Exists(Path.Combine(home, ".codex")));
+        add("claude", "Claude Code", "json", Path.Combine(home, ".claude", "mcp.json"),
+            Directory.Exists(Path.Combine(home, ".claude")));
+        add("codebuddy", "CodeBuddy", "json", Path.Combine(home, ".codebuddy", "mcp.json"),
+            Directory.Exists(Path.Combine(home, ".codebuddy")));
+        add("dsh", "DeepSeek Harness (DSH)", "dsh", Path.Combine(ProfileDir(), "package.json"),
+            Directory.Exists(Path.Combine(home, ".dsh")));
+        add("cursor", "Cursor", "json", Path.Combine(home, ".cursor", "mcp.json"),
+            Directory.Exists(Path.Combine(home, ".cursor")) || Directory.Exists(Path.Combine(appdata, "Cursor")));
+        add("claude-desktop", "Claude Desktop", "json", Path.Combine(appdata, "Claude", "claude_desktop_config.json"),
+            Directory.Exists(Path.Combine(appdata, "Claude")));
+        add("vscode", "VS Code", "json", Path.Combine(appdata, "Code", "User", "mcp.json"),
+            Directory.Exists(Path.Combine(appdata, "Code", "User")));
+        add("windsurf", "Windsurf", "json", Path.Combine(home, ".codeium", "windsurf", "mcp_config.json"),
+            Directory.Exists(Path.Combine(home, ".codeium", "windsurf")) || Directory.Exists(Path.Combine(appdata, "Windsurf")));
+        return specs;
+    }
+
+    private static string Forward(string path)
+    {
+        return path.Replace((char)92, (char)47);
+    }
+
+    private static void BackupOnce(string path)
+    {
+        string backup = path + ".nxmcp-backup";
+        if (File.Exists(path) && !File.Exists(backup)) File.Copy(path, backup);
+    }
+
+    private static void SetJsonServer(Json root)
+    {
+        var servers = root.GetObject("mcpServers");
+        servers.RemoveKey(McpServerId);
+        var entry = servers.GetObject(McpServerId);
+        entry.Set("command", Forward(Python));
+        entry.RemoveKey("args");
+        var args = entry.GetArray("args");
+        args.Add("-m");
+        args.Add("nx_mcp.server");
+        entry.RemoveKey("env");
+        var env = entry.GetObject("env");
+        env.Set("PYTHONIOENCODING", "utf-8");
+        env.Set("PYTHONUTF8", "1");
+        env.Set("NX_MCP_WORKSPACE", Forward(WorkspaceDir));
+        env.Set("NX_MCP_STATE_DIR", Forward(StateDir));
+    }
+
+    private static void WriteJsonClient(McpClientSpec spec, Action<string> log)
+    {
+        string directory = Path.GetDirectoryName(spec.ConfigPath);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        string text = File.Exists(spec.ConfigPath) ? File.ReadAllText(spec.ConfigPath, Encoding.UTF8) : "";
+        Json root = text.Trim().Length == 0 ? Json.Parse("{}") : Json.Parse(text);
+        SetJsonServer(root);
+        if (File.Exists(spec.ConfigPath)) BackupOnce(spec.ConfigPath);
+        WriteUtf8NoBom(spec.ConfigPath, root.ToJson() + ((char)10).ToString());
+        log("已写入 " + spec.Name + " MCP 配置: " + spec.ConfigPath);
+    }
+
+    private static void RemoveJsonClient(McpClientSpec spec, Action<string> log)
+    {
+        if (!File.Exists(spec.ConfigPath)) return;
+        string text = File.ReadAllText(spec.ConfigPath, Encoding.UTF8);
+        if (text.Trim().Length == 0) return;
+        try
+        {
+            Json root = Json.Parse(text);
+            var servers = root.GetObject("mcpServers");
+            servers.RemoveKey(McpServerId);
+            WriteUtf8NoBom(spec.ConfigPath, root.ToJson() + ((char)10).ToString());
+            log("已移除 " + spec.Name + " MCP 配置: " + spec.ConfigPath);
+        }
+        catch (Exception error) { log("警告：无法更新 " + spec.Name + " 配置: " + error.Message); }
+    }
+
+    private static string TomlString(string value)
+    {
+        return ((char)34).ToString() + value + ((char)34).ToString();
+    }
+
+    private static string[] TomlLines(string text)
+    {
+        string nl = ((char)10).ToString();
+        return text.Replace(((char)13).ToString() + nl, nl).Split(new char[] { (char)10 }, StringSplitOptions.None);
+    }
+
+    private static bool IsOurTomlHeader(string trimmed)
+    {
+        return trimmed == "[mcp_servers." + McpServerId + "]" ||
+               trimmed == "[mcp_servers." + McpServerId + ".env]";
+    }
+
+    private static void WriteTomlClient(McpClientSpec spec, Action<string> log)
+    {
+        string nl = ((char)10).ToString();
+        var kept = new List<string>();
+        bool inside = false;
+        if (File.Exists(spec.ConfigPath))
+        {
+            foreach (var line in TomlLines(File.ReadAllText(spec.ConfigPath, Encoding.UTF8)))
+            {
+                string trimmed = line.Trim();
+                if (trimmed.StartsWith("[") && trimmed.EndsWith("]"))
+                {
+                    inside = IsOurTomlHeader(trimmed);
+                    if (inside) continue;
+                }
+                if (!inside) kept.Add(line);
+            }
+        }
+        while (kept.Count > 0 && kept[kept.Count - 1].Trim().Length == 0) kept.RemoveAt(kept.Count - 1);
+        var text = new StringBuilder();
+        if (kept.Count > 0)
+        {
+            text.Append(string.Join(nl, kept.ToArray()));
+            text.Append(nl).Append(nl);
+        }
+        text.Append("[mcp_servers." + McpServerId + "]").Append(nl);
+        text.Append("command = " + TomlString(Forward(Python))).Append(nl);
+        text.Append("args = [" + TomlString("-m") + ", " + TomlString("nx_mcp.server") + "]").Append(nl);
+        text.Append("tool_timeout_sec = 300").Append(nl).Append(nl);
+        text.Append("[mcp_servers." + McpServerId + ".env]").Append(nl);
+        text.Append("PYTHONIOENCODING = " + TomlString("utf-8")).Append(nl);
+        text.Append("PYTHONUTF8 = " + TomlString("1")).Append(nl);
+        text.Append("NX_MCP_WORKSPACE = " + TomlString(Forward(WorkspaceDir))).Append(nl);
+        text.Append("NX_MCP_STATE_DIR = " + TomlString(Forward(StateDir))).Append(nl);
+        string directory = Path.GetDirectoryName(spec.ConfigPath);
+        if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
+        if (File.Exists(spec.ConfigPath)) BackupOnce(spec.ConfigPath);
+        WriteUtf8NoBom(spec.ConfigPath, text.ToString());
+        log("已写入 " + spec.Name + " MCP 配置: " + spec.ConfigPath);
+    }
+
+    private static void RemoveTomlClient(McpClientSpec spec, Action<string> log)
+    {
+        if (!File.Exists(spec.ConfigPath)) return;
+        string nl = ((char)10).ToString();
+        var kept = new List<string>();
+        bool inside = false;
+        bool removed = false;
+        foreach (var line in TomlLines(File.ReadAllText(spec.ConfigPath, Encoding.UTF8)))
+        {
+            string trimmed = line.Trim();
+            if (trimmed.StartsWith("[") && trimmed.EndsWith("]"))
+            {
+                inside = IsOurTomlHeader(trimmed);
+                if (inside) { removed = true; continue; }
+            }
+            if (!inside) kept.Add(line);
+        }
+        if (!removed) return;
+        while (kept.Count > 0 && kept[kept.Count - 1].Trim().Length == 0) kept.RemoveAt(kept.Count - 1);
+        WriteUtf8NoBom(spec.ConfigPath, kept.Count > 0 ? string.Join(nl, kept.ToArray()) + nl : "");
+        log("已移除 " + spec.Name + " MCP 配置: " + spec.ConfigPath);
+    }
+
+    private static void InstallClients(List<string> selected, Action<string> log)
+    {
+        var selectedSet = new HashSet<string>(selected, StringComparer.OrdinalIgnoreCase);
+        foreach (var spec in GetClientSpecs())
+        {
+            if (!selectedSet.Contains(spec.Id)) continue;
+            try
+            {
+                if (spec.Kind == "dsh") { WireDsh(false, log); continue; }
+                if (spec.Kind == "toml") WriteTomlClient(spec, log);
+                else WriteJsonClient(spec, log);
+            }
+            catch (Exception error)
+            {
+                log("警告：" + spec.Name + " 配置写入失败: " + error.Message);
+            }
+        }
+        if (selectedSet.Count == 0) log("未选择 AI 助手客户端；仅安装 NX 菜单与桥。");
+    }
+
+    private static void UninstallClients(Action<string> log)
+    {
+        foreach (var spec in GetClientSpecs())
+        {
+            try
+            {
+                if (spec.Kind == "dsh") { WireDsh(true, log); continue; }
+                if (spec.Kind == "toml") RemoveTomlClient(spec, log);
+                else RemoveJsonClient(spec, log);
+            }
+            catch (Exception error)
+            {
+                log("警告：" + spec.Name + " 配置清理失败: " + error.Message);
+            }
+        }
+    }
 
     private static void WireDsh(bool remove, Action<string> log)
     {

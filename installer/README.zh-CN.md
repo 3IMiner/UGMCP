@@ -47,6 +47,32 @@ NX-MCP-Installer.exe --uninstall <NX根目录> :: 静默卸载
 任意 `<NX根目录>`（例如 `D:\Program Files\Siemens\NX2312`），或点“浏览”选择。
 安装前会自动校验该目录是否像 NX 安装（需存在 `UGII` 等结构）。
 
+## MCP 客户端选择（AI 助手）
+
+安装器自动检测本机已安装的 AI 助手，并在界面中列出可多选的复选框（已检测的默认勾选）：
+
+| 客户端 | 配置位置 | 格式 |
+| --- | --- | --- |
+| WorkBuddy | `~/.workbuddy/mcp.json` | `mcpServers` JSON |
+| Codex | `~/.codex/config.toml` | `[mcp_servers.nx-mcp-portable]` TOML |
+| Claude Code | `~/.claude/mcp.json` | `mcpServers` JSON |
+| CodeBuddy | `~/.codebuddy/mcp.json` | `mcpServers` JSON |
+| DeepSeek Harness (DSH) | `~/.dsh/profiles/desktop/package.json` | bundle 接线 |
+| Cursor | `~/.cursor/mcp.json` | `mcpServers` JSON |
+| Claude Desktop | `%APPDATA%/Claude/claude_desktop_config.json` | `mcpServers` JSON |
+| VS Code | `%APPDATA%/Code/User/mcp.json` | `mcpServers` JSON |
+| Windsurf | `~/.codeium/windsurf/mcp_config.json` | `mcpServers` JSON |
+
+- 安装时只向勾选的客户端写入条目 `nx-mcp-portable`（`command` 为自带
+  `python.exe`，`args` 为 `-m nx_mcp.server`，并带 `NX_MCP_WORKSPACE` /
+  `NX_MCP_STATE_DIR` 环境变量）；原配置的其它 server 保留。
+- 首次修改某个配置前会生成 `<配置文件>.nxmcp-backup`；卸载时从所有检测到的
+  客户端中移除 `nx-mcp-portable` 条目。
+- 未检测到的客户端仍可手动勾选（会创建其配置目录），适合客户端装在非默认
+  位置的情况。
+- 写入完成后需要重启/重载对应 AI 助手；WorkBuddy、Claude Code、Codex 等
+  新会话启动时读取配置。
+
 ## 打包与发布
 
 仓库不提交运行时数据和大体积便携产物。发布时另做一个 zip：
