@@ -4,7 +4,7 @@
 
 [简体中文](README.zh-CN.md) · [Releases](https://github.com/3IMiner/UGMCP/releases) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
 
-> Current development line: **0.2.0.dev0**, latest packaged release **V1.6**. Development preview — see [Validation status](#validation-status) for what is and is not proven.
+> Current development line: **0.2.0.dev0**, latest packaged release **V1.1**. Development preview — see [Validation status](#validation-status) for what is and is not proven.
 
 ## What this project is — and which projects it integrates
 
@@ -16,7 +16,7 @@ UGMCP is a local MCP server **integration** for Siemens NX. It is assembled on t
 | [skyf0l/siemens-nx-mcp](https://github.com/skyf0l/siemens-nx-mcp) — reference | **Reference implementation** | We studied its NXOpen call sequences and acceptance lessons. `nx_create_block` and `nx_boolean` were adapted to UGMCP's bridge/tool architecture (not copied wholesale); mapping in [Porting from siemens-nx-mcp](docs/porting-from-siemens-nx-mcp.md). |
 | This repository — work after the imported baseline | **Integration and additions** | Measurement/inspection tools (bounding box, volume, distance), the block/boolean port, NX2312/NX2412 real-NX acceptance, the self-contained multi-client installer with real client icons and DSH bundle support. |
 
-Current development line: **0.2.0.dev0**, latest packaged release **V1.6**, default MCP surface **24 tools**.
+Current development line: **0.2.0.dev0**, latest packaged release **V1.1**, default MCP surface **24 tools**.
 
 ### What this line adds
 
@@ -60,10 +60,10 @@ The full list is in [The 24 default tools](#the-24-default-tools) below. The bas
 
 ## Install (recommended path)
 
-Download from [Releases](https://github.com/3IMiner/UGMCP/releases/tag/V1.6):
+Download from [Releases](https://github.com/3IMiner/UGMCP/releases/tag/V1.1):
 
 - **`NX-MCP-Installer.exe`** — single self-contained executable (about 37 MB); no separate Python installation is needed.
-- **`NX-MCP-Portable-V1.6.zip`** — portable package with the same installer and runtime.
+- **`NX-MCP-Portable-V1.1.zip`** — portable package with the same installer and runtime.
 
 1. **Close Siemens NX completely.**
 2. Run the installer and choose the NX installation root (for example `D:/Program Files/Siemens/NX2412`).

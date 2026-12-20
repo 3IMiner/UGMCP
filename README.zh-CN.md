@@ -4,7 +4,7 @@
 
 [English](README.md) · [Releases](https://github.com/3IMiner/UGMCP/releases) · [变更记录](CHANGELOG.md) · [MIT 许可证](LICENSE)
 
-> 当前开发线：**0.2.0.dev0**，最新打包版本 **V1.6**。这是开发预览版；哪些经过验证、哪些还没有，见[验证状态](#验证状态)。
+> 当前开发线：**0.2.0.dev0**，最新打包版本 **V1.1**。这是开发预览版；哪些经过验证、哪些还没有，见[验证状态](#验证状态)。
 
 ## 我们的工具是什么、整合了哪些项目
 
@@ -16,7 +16,7 @@ UGMCP 是一个**整合型**的 Siemens NX 本地 MCP 服务器：它以两个�
 | [skyf0l/siemens-nx-mcp](https://github.com/skyf0l/siemens-nx-mcp)（本机参考实现） | **参考项目** | 研究其 NXOpen 调用链和验收经验；`nx_create_block`、`nx_boolean` 按 UGMCP 自己的桥/工具架构适配（不是整体照搬），映射见[从 siemens-nx-mcp 移植](docs/porting-from-siemens-nx-mcp.md)。 |
 | 本仓库——导入基线之后的工作 | **整合与新增** | 测量/检查工具（包围盒、体积、距离）、block/boolean 移植、NX2312/NX2412 真实 NX 验收、带真实客户端图标与 DSH bundle 支持的自包含多客户端安装器。 |
 
-当前开发线：**0.2.0.dev0**，最新打包版本 **V1.6**，默认 MCP 工具面 **24 个工具**。
+当前开发线：**0.2.0.dev0**，最新打包版本 **V1.1**，默认 MCP 工具面 **24 个工具**。
 
 ### 这一版新增了什么
 
@@ -60,10 +60,10 @@ Siemens NX 工作零件
 
 ## 安装（推荐）
 
-从 [Releases](https://github.com/3IMiner/UGMCP/releases/tag/V1.6) 下载：
+从 [Releases](https://github.com/3IMiner/UGMCP/releases/tag/V1.1) 下载：
 
 - **`NX-MCP-Installer.exe`**：单文件自包含安装器（约 37 MB），不需要另外安装 Python。
-- **`NX-MCP-Portable-V1.6.zip`**：便携包，内含同样的安装器与运行时。
+- **`NX-MCP-Portable-V1.1.zip`**：便携包，内含同样的安装器与运行时。
 
 步骤：
 
