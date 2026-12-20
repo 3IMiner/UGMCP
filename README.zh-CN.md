@@ -6,17 +6,61 @@
 
 > 当前开发线：**0.2.0.dev0**，最新打包版本 **V1.6**。这是开发预览版；哪些经过验证、哪些还没有，见[验证状态](#验证状态)。
 
-## UGMCP 是什么
+## 我们的工具是什么、整合了哪些项目
 
-UGMCP 是面向 Siemens NX 的本地 MCP（Model Context Protocol）服务器。支持 MCP 的 AI 助手通过 stdio 启动 Python sidecar；sidecar 负责校验类型化请求，再通过本机带认证的 NX 桥，把 NXOpen 调用放到 NX 主线程执行。这样，智能体拿到的是一套有类型、可检查的 CAD 工具面。
+UGMCP 是一个**整合型**的 Siemens NX 本地 MCP 服务器：它以两个现有开源项目为基础，再叠加我们自己的验收工作和新的设计契约层。
 
-客户端配置里的 `command` / `args`（例如 `python.exe -m nx_mcp.server`）是**本地 stdio MCP 服务器的标准启动方式**；Node 写的 MCP 通常在同一位置写 `npx`。真正的协议是 MCP JSON-RPC，Python 只是这个 sidecar 的实现语言，不是“套壳”。
+| 来源 | 在本项目中的角色 | 整合进 UGMCP 的内容 |
+| --- | --- | --- |
+| [DreamEnding/NX_MCP](https://github.com/DreamEnding/NX_MCP)（MIT） | **基础项目** | 本仓库的早期代码和提交历史来自它：Python sidecar、Pydantic 类型化契约、带认证的回环 NX 桥（Python 批处理与 C# GUI 两个实现）、最初的 certified 工具，以及测试结构。 |
+| [skyf0l/siemens-nx-mcp](https://github.com/skyf0l/siemens-nx-mcp)（本机参考实现） | **参考项目** | 研究其 NXOpen 调用链和验收经验；`nx_create_block`、`nx_boolean` 按 UGMCP 自己的桥/工具架构适配（不是整体照搬），映射见[从 siemens-nx-mcp 移植](docs/porting-from-siemens-nx-mcp.md)。 |
+| 本仓库——导入基线之后的工作 | **整合与新增层** | 测量/检查工具（包围盒、体积、距离）、block/boolean 移植、NX2312/NX2412 真实 NX 验收、带真实客户端图标与 DSH bundle 支持的自包含多客户端安装器，以及 **Design Contract** 工具。 |
 
-### 这一线做了什么
+当前开发线：**0.2.0.dev0**，最新打包版本 **V1.6**，默认 MCP 工具面 **26 个工具**。
 
-- **Design Contract（设计契约）**：`nx_capture_contract` 和 `nx_verify_contract` 把“这次修改有没有把模型改坏”变成可重复的测量校验。它编排已有检查工具，不是把 CAD 工具清单再抄一遍。
-- **自包含安装器 + 多客户端接线**：一个 EXE 内嵌 Python 运行时、安装 NX 桥，自动检测 9 个 AI 助手；你勾选谁，它就为谁写对应的 MCP 配置，并保留备份、生成合规的 DeepSeek Harness bundle。每张客户端卡片使用该客户端的**真实应用图标**。
-- **真实 NX 验收**：当前线在 NX2312 和 NX2412 上做了带数值断言的验收，覆盖设计契约完整往返和两进程重启。
+### 这一版真正新增的东西
+
+- **Design Contract**：`nx_capture_contract` / `nx_verify_contract`——保存当前零件的 body 几何，在修改、重开或换版本后重新校验。这层编排已有检查工具，不是又一个 CAD 内核工具清单。
+- **自包含安装器 + 多客户端接线**：一个 EXE 内嵌 Python、安装 NX 桥、检测 9 个 AI 助手；勾选谁就为谁写对应 MCP 配置，保留备份，并生成合规 DSH bundle。客户端卡片用该客户端的真实应用图标。
+- **可复现验收**：当前线在 NX2312 与 NX2412 上做了带数值断言的真实 NX 运行，包括设计契约流程和两进程重启检查。
+
+许可与来源说明在文末[来源与归属](#来源与归属)也有，核心是：基础代码来自 MIT 上游项目，必须保留其归属。
+
+## 一次 MCP 调用到底调用了什么
+
+MCP 客户端不会直接和 NX 对话。一次 `tools/call` 的路径是：
+
+```text
+AI 客户端（WorkBuddy、Codex、DSH 等）
+  │ stdio，MCP JSON-RPC（initialize / tools/list / tools/call）
+  ▼
+nx_mcp.server sidecar（python.exe -m nx_mcp.server）
+  │ Pydantic 校验 + 工作区路径检查
+  │ BridgeClient.call(method, params) —— 带认证的回环 JSON-RPC
+  ▼
+NX 桥（C# GUI add-in 或 Python 批处理 journal，运行在 NX 主线程）
+  │ NXOpen
+  ▼
+Siemens NX 工作零件
+```
+
+所以 `mcpServers.nx-mcp-portable` 只是告诉客户端**如何启动本地 stdio MCP 服务器**：`command`、`args`、环境变量。协议是 MCP；Python 是这个 sidecar 的实现语言。Node 写的 MCP 在同一个位置通常写 `npx`。
+
+- sidecar 注册 **26 个类型化 MCP 工具**；其中 **24 个**一一映射到两个桥都实现的桥命令（`src/nx_mcp/nx_bridge.py` 与 `nx_gui_bridge/NxMcpGuiBridge.cs`，由 `tests/test_bridge_parity.py` 检查一致性）。
+- **2 个**是 sidecar-only：`nx_capture_contract`、`nx_verify_contract`。它们在内部调用其它 MCP sidecar 工具，**不新增桥命令**。
+- MCP 服务器本身基于官方 Python `mcp` SDK（`mcp.server.mcpserver.MCPServer`，stdio transport）。
+
+| MCP 工具 | 调用的桥命令 | 实际发生的事 |
+| --- | --- | --- |
+| `nx_status` | `nx_status` | 读取桥/连接状态、NX 版本、活动零件与原生单位 |
+| `nx_create_block` | `nx_create_block` | NXOpen 块特征构建器：创建、设置原点/长宽高、提交、设撤销标记 |
+| `nx_boolean` | `nx_boolean` | NXOpen 布尔特征构建器，支持 unite / subtract / intersect |
+| `nx_extrude` | `nx_extrude` | 对选中的草图执行 NXOpen 拉伸构建器 |
+| `nx_measure_volume` | `nx_measure_volume` | NX 质量属性测量，并换算成工作零件单位 |
+| `nx_capture_contract` | **无（sidecar-only）** | 依次调用 `nx_status`、`nx_list_bodies`、`nx_list_features`、`nx_list_sketches`、`nx_get_bounding_box`、`nx_measure_volume`，写出 `contracts/<name>.json` |
+| `nx_verify_contract` | **无（sidecar-only）** | 调用同一批测量工具，按几何匹配 body 并报告差异 |
+
+完整列表见下文[默认的 26 个工具](#默认的-26-个工具)。0.1 的旧工具默认隐藏，不在这个工具面里。
 
 ## 安装（推荐）
 
@@ -60,9 +104,9 @@ UGMCP 是面向 Siemens NX 的本地 MCP（Model Context Protocol）服务器。
 
 安装器只增删 `nx-mcp-portable` 这一项，保留其他 MCP server；第一次修改已有配置前会写 `<配置>.nxmcp-backup`；卸载时只移除本条目。DSH bundle 带有规范的 `dsh.bundle.patch` 清单、locale/icon 元数据和正确的 profile 依赖链接。
 
-## 手动开发环境
+## 从源码构建
 
-需要：Windows、本机 Siemens NX、Python 3.10+、Git，以及支持 stdio 的 MCP 客户端。
+源码开发需要：Windows、本机 Siemens NX、Python 3.10+、Git，以及支持 stdio 的 MCP 客户端。
 
 ```powershell
 git clone https://github.com/3IMiner/UGMCP.git
@@ -71,7 +115,30 @@ python -m venv .venv
 ./.venv/Scripts/python.exe -m pip install -e ".[dev]"
 ```
 
-开发检出的 MCP 配置示例（用绝对路径，并保证桥与 sidecar 的 `NX_MCP_STATE_DIR` 相同）：
+包源码在 `src/nx_mcp`，会安装三个命令入口：`nx-mcp`（MCP 服务器）、`nx-mcp-smoke` 与 `nx-mcp-accept`（真实 NX runner `nx_mcp.real_runner`）。测试与静态检查：
+
+```powershell
+python -m pytest -q -p no:cacheprovider -m "not real_nx" --basetemp .pytest-tmp
+python -m ruff check src tests
+python -m mypy src/nx_mcp
+```
+
+针对某个 NX 安装构建 C# GUI 桥（它在打开的 NX 窗口里执行 NXOpen）：
+
+```powershell
+./nx_gui_bridge/build.ps1 -NxRoot "D:/Program Files/Siemens/NX2412"
+# 输出：nx_gui_bridge/build/NxMcpGuiBridge.dll
+```
+
+构建脚本使用 .NET Framework `csc.exe` 与该 NX 安装的 `NXOpen.dll` 系列程序集。运行 Python 批处理桥和完整真实 NX 验收：
+
+```powershell
+python -m nx_mcp.real_runner --nx-root "D:/Program Files/Siemens/NX2412" --label NX2412
+```
+
+桥的加载方式（NX 启动加载或 File → Execute → NX Open）、签名、环境变量与配置见 [GUI 桥](docs/gui-bridge.md)；批处理桥启动与验收标准见[真实 NX 验收](docs/real-nx-validation.md)。
+
+开发检出的 MCP 客户端条目示例（用绝对路径；桥和 sidecar 必须使用同一个 `NX_MCP_STATE_DIR`）：
 
 ```json
 {
@@ -88,7 +155,35 @@ python -m venv .venv
 }
 ```
 
-C# GUI 桥的构建、签名与启动加载见 [GUI bridge](docs/gui-bridge.md)；Python 批处理桥的启动与验收命令见 [真实 NX 验收](docs/real-nx-validation.md)。CAD 调用前需要先启动桥；`nx_status` 可以在没有桥时调用，用来查看连接状态。
+## 安装器与便携包怎么构建
+
+安装器是原生 WinForms 可执行文件，用 Windows 自带的 .NET Framework 编译器构建；构建时不需要 Visual Studio、NuGet 或 Python。仓库只存安装器源码和图标，不存大体积运行时。构建顺序：
+
+1. **组装便携运行时** 到 `dist/nx-mcp-portable/`：一个可嵌入/分发的 Python 3.11（含 DLL 与标准库），并在 `Lib/site-packages` 里装好 `mcp>=2.2,<3`、`pydantic>=2.12,<3`、`pywin32`。同时放入：
+   - `Lib/site-packages/nx_mcp/` ← 复制 `src/nx_mcp`
+   - `nx-gui-bridge/` ← 复制 `nx_gui_bridge/`（C# 源码、菜单、构建脚本）
+   - `examples/`，以及空的 `workspace/`、`state/`
+   - `setup/` ← `installer/NativeGUI.cs`、`build_installer.cmd`、`app-icon.png`、`nxmcp-icon.png`、`icons/`（客户端图标）
+2. **生成负载 zip**：把 `dist/nx-mcp-portable` 的**内容**（条目相对其根目录，不要顶层 `nx-mcp-portable/` 文件夹）压成 `build/nx-mcp-payload.zip`。先清掉 `__pycache__`；可以不含它自己那份 `NX-MCP-Installer.exe`。
+3. **构建安装器**：在仓库根目录用 CMD 运行：
+
+   ```cmd
+   installer\build_installer.cmd
+   ```
+
+   脚本调用 `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe`（`/codepage:65001`），在仓库根目录输出 `NX-MCP-Installer.exe`。它把客户端图标（`installer/icons/*.png` → `ClientIcons.<id>.png` 资源）嵌入；如果 `build/nx-mcp-payload.zip` 存在，也会把整个负载嵌入为 `NxMcpPortablePayload.zip`。没有负载时是依赖旁边 `python.exe` 的本地安装器；有负载时才是可单独分发的约 37 MB 单文件安装器。
+4. **生成 Release zip**：把构建出的 `NX-MCP-Installer.exe` 复制到 `dist/nx-mcp-portable/`，再把该目录压成 `dist/NX-MCP-Portable-Vx.y.zip`，两个附件一起上传 GitHub Release。
+
+运行时，独立安装器发现旁边没有 `python.exe` 时，会把自己内嵌的负载解压到 `%LOCALAPPDATA%\NX-MCP-Portable`；`--extract` 只解压并打印路径。入口：
+
+```cmd
+NX-MCP-Installer.exe
+NX-MCP-Installer.exe --detect
+NX-MCP-Installer.exe --install <NX 根目录>
+NX-MCP-Installer.exe --uninstall <NX 根目录>
+```
+
+更完整的布局/打包说明见[构建 NX MCP 便携包](docs/portable-package.zh-CN.md)；安装器内部、客户端配置位置与资源嵌入见 [installer/README.zh-CN.md](installer/README.zh-CN.md)。下一节列出这些客户端接线会写入什么。
 
 ## 默认的 26 个工具
 

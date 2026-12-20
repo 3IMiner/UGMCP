@@ -6,17 +6,61 @@
 
 > Current development line: **0.2.0.dev0**, latest packaged release **V1.6**. Development preview — see [Validation status](#validation-status) for what is and is not proven.
 
-## What UGMCP is
+## What this project is — and which projects it integrates
 
-UGMCP is a local MCP (Model Context Protocol) server for Siemens NX. An MCP-capable AI assistant launches the Python sidecar over stdio. The sidecar validates typed requests and talks to a local authenticated NX bridge, which executes NXOpen on the NX main thread. The result is a typed, inspectable CAD tool surface for agents.
+UGMCP is a local MCP server **integration** for Siemens NX. It is assembled on top of two existing open-source projects, then extended with our own acceptance work and a new design-contract layer.
 
-A `command` / `args` pair such as `python.exe -m nx_mcp.server` in an MCP client configuration is the normal way to launch a local stdio MCP server; Node-based servers commonly use `npx` in the same place. The wire protocol is MCP JSON-RPC; Python is simply this sidecar's implementation language.
+| Source | Role | What was integrated into UGMCP |
+| --- | --- | --- |
+| [DreamEnding/NX_MCP](https://github.com/DreamEnding/NX_MCP) — MIT | **Base project** | The early codebase and commit history of this repository come from it: Python sidecar, typed Pydantic contracts, authenticated loopback NX bridge (Python batch and C# GUI), initial certified tools, and the test layout. |
+| [skyf0l/siemens-nx-mcp](https://github.com/skyf0l/siemens-nx-mcp) — reference | **Reference implementation** | We studied its NXOpen call sequences and acceptance lessons. `nx_create_block` and `nx_boolean` were adapted to UGMCP's bridge/tool architecture (not copied wholesale); mapping in [Porting from siemens-nx-mcp](docs/porting-from-siemens-nx-mcp.md). |
+| This repository — work after the imported baseline | **Integration and new layer** | Measurement/inspection tools (bounding box, volume, distance), the block/boolean port, NX2312/NX2412 real-NX acceptance, the self-contained multi-client installer with real client icons and DSH bundle support, and the **Design Contract** tools. |
 
-### What this line adds
+Current development line: **0.2.0.dev0**, latest packaged release **V1.6**, default MCP surface **26 tools**.
 
-- **Design Contract** — `nx_capture_contract` and `nx_verify_contract` turn "did my change break the part?" into a repeatable measurement check. This is a new orchestration layer over existing inspection tools, not another copy of a CAD kernel tool list.
-- **Self-contained installer with multi-client wiring** — one EXE embeds the Python runtime, installs the NX bridge, detects nine AI assistants, writes the appropriate MCP configuration for the ones you tick, keeps backups, and prepares a compliant DeepSeek Harness bundle. Each client card shows that client's real application icon.
-- **Real-NX acceptance** — the current line has been exercised with numeric checks on NX2312 and NX2412, including a full design-contract round trip and a two-process restart check.
+### What is genuinely new here
+
+- **Design Contract** — `nx_capture_contract` / `nx_verify_contract`: save a part's body geometry and re-check it after edits, reopening or a version change. This is an orchestration layer over existing inspection tools, not another CAD-kernel tool list.
+- **Self-contained installer with multi-client wiring** — one EXE embeds Python, installs the NX add-in, detects nine AI assistants, writes the MCP configuration for the ones you tick, keeps backups, and prepares a compliant DSH bundle. Each card uses that client's real application icon.
+- **Reproducible acceptance** — the current line has numeric real-NX runs on NX2312 and NX2412, including the design-contract workflow and a two-process restart check.
+
+Source and license details are repeated at the end in [Source and attribution](#source-and-attribution); the short version is that the base is MIT-licensed upstream work and must keep its attribution.
+
+## What an MCP call actually triggers
+
+An MCP client never talks to NX directly. One `tools/call` follows this path:
+
+```text
+AI client (WorkBuddy, Codex, DSH, ...)
+  │ stdio, MCP JSON-RPC (initialize / tools/list / tools/call)
+  ▼
+nx_mcp.server sidecar  (python.exe -m nx_mcp.server)
+  │ Pydantic validation + workspace path checks
+  │ BridgeClient.call(method, params) — authenticated loopback JSON-RPC
+  ▼
+NX bridge (C# GUI add-in or Python batch journal, on the NX main thread)
+  │ NXOpen
+  ▼
+Siemens NX work part
+```
+
+So the `mcpServers.nx-mcp-portable` block is only **how the client starts the local stdio MCP server**: `command`, `args` and environment variables. The wire protocol is MCP; Python is the implementation language of this sidecar. Node MCP servers normally declare `npx` in the same place.
+
+- The MCP sidecar registers **26 typed tools**. **24** map to bridge commands implemented in both bridges (`src/nx_mcp/nx_bridge.py` and `nx_gui_bridge/NxMcpGuiBridge.cs`, checked by `tests/test_bridge_parity.py`).
+- **2** are sidecar-only: `nx_capture_contract` and `nx_verify_contract`. They call other MCP-sidecar tools internally and add **no bridge command**.
+- The MCP server itself is built on the official Python `mcp` SDK (`mcp.server.mcpserver.MCPServer`, stdio transport).
+
+| MCP tool | Bridge command called | What happens |
+| --- | --- | --- |
+| `nx_status` | `nx_status` | reads the bridge/connection state, NX version, active part and native units |
+| `nx_create_block` | `nx_create_block` | NXOpen block feature builder: create, set origin/lengths, commit, undo mark |
+| `nx_boolean` | `nx_boolean` | NXOpen boolean feature builder for unite / subtract / intersect |
+| `nx_extrude` | `nx_extrude` | NXOpen extrude builder on the selected sketch |
+| `nx_measure_volume` | `nx_measure_volume` | NX mass-properties measurement, converted to the work part's units |
+| `nx_capture_contract` | **none (sidecar-only)** | calls `nx_status`, `nx_list_bodies`, `nx_list_features`, `nx_list_sketches`, `nx_get_bounding_box`, `nx_measure_volume`; writes `contracts/<name>.json` |
+| `nx_verify_contract` | **none (sidecar-only)** | calls the same measurement tools, matches bodies geometrically and reports differences |
+
+The full list is in [The 26 default tools](#the-26-default-tools) below. The base's legacy 0.1 tools are hidden and are not part of this contract.
 
 ## Install (recommended path)
 
@@ -58,9 +102,9 @@ Runtime locations:
 
 The installer only adds or removes the `nx-mcp-portable` server. Other MCP servers are preserved. Before its first edit of an existing config it writes `<config>.nxmcp-backup`. Uninstall removes only this server. The DSH bundle has the required `dsh.bundle.patch` manifest, locale/icon metadata, and a proper profile dependency link.
 
-## Manual development setup
+## Build from source
 
-Requirements: Windows, a local Siemens NX installation, Python 3.10+, Git, and an MCP client with stdio support.
+Requirements for source development: Windows, a local Siemens NX installation, Python 3.10+, Git, and an MCP client with stdio support.
 
 ```powershell
 git clone https://github.com/3IMiner/UGMCP.git
@@ -69,7 +113,30 @@ python -m venv .venv
 ./.venv/Scripts/python.exe -m pip install -e ".[dev]"
 ```
 
-An MCP client entry for a development checkout looks like this (use absolute paths, and give the bridge and the sidecar the same `NX_MCP_STATE_DIR`):
+The package uses `src/nx_mcp` and installs three console entry points: `nx-mcp` (the MCP server), `nx-mcp-smoke` and `nx-mcp-accept` (the real-NX runner `nx_mcp.real_runner`). Run tests and static checks with:
+
+```powershell
+python -m pytest -q -p no:cacheprovider -m "not real_nx" --basetemp .pytest-tmp
+python -m ruff check src tests
+python -m mypy src/nx_mcp
+```
+
+Build the C# GUI bridge against a specific NX installation (the bridge is what runs NXOpen in an open NX window):
+
+```powershell
+./nx_gui_bridge/build.ps1 -NxRoot "D:/Program Files/Siemens/NX2412"
+# output: nx_gui_bridge/build/NxMcpGuiBridge.dll
+```
+
+The build script uses the .NET Framework `csc.exe` and that NX installation's `NXOpen.dll` family. To run the Python batch bridge and the full real-NX acceptance suite on an installed NX:
+
+```powershell
+python -m nx_mcp.real_runner --nx-root "D:/Program Files/Siemens/NX2412" --label NX2412
+```
+
+Bridge loading (NX startup add-in or File → Execute → NX Open), startup loading, signing, environment variables and configuration are in [GUI bridge](docs/gui-bridge.md). Batch bridge launch and acceptance criteria are in [Real-NX validation](docs/real-nx-validation.md).
+
+A development-checkout MCP client entry (use absolute paths; the bridge and the sidecar must share the same `NX_MCP_STATE_DIR`):
 
 ```json
 {
@@ -86,7 +153,35 @@ An MCP client entry for a development checkout looks like this (use absolute pat
 }
 ```
 
-Bridge options, signing and startup loading are covered in [GUI bridge](docs/gui-bridge.md); batch-bridge setup and acceptance commands are in [Real-NX validation](docs/real-nx-validation.md). Start the bridge before issuing CAD calls; `nx_status` can be called before a bridge exists and will report the connection state.
+## Build the installer and the portable package
+
+The installer is a native WinForms executable built with the Windows .NET Framework compiler; it needs no Visual Studio, NuGet or Python at build time. The repo stores installer source and icons, not the large runtime. The build order is:
+
+1. **Assemble the portable runtime** at `dist/nx-mcp-portable/`: an embedded/distributable Python 3.11 (with its DLLs and standard library) and these packages in `Lib/site-packages`: `mcp>=2.2,<3`, `pydantic>=2.12,<3`, `pywin32`. The layout also has:
+   - `Lib/site-packages/nx_mcp/` ← copy of `src/nx_mcp`
+   - `nx-gui-bridge/` ← copy of `nx_gui_bridge/` (C# sources, menus, build script)
+   - `examples/`, plus empty `workspace/` and `state/`
+   - `setup/` ← `installer/NativeGUI.cs`, `build_installer.cmd`, `app-icon.png`, `nxmcp-icon.png`, `icons/` (client app icons)
+2. **Create the payload zip**: compress the **contents** of `dist/nx-mcp-portable` (entries relative to its root; no top-level `nx-mcp-portable/` folder) into `build/nx-mcp-payload.zip`. Remove `__pycache__` first. The payload may omit its own copy of `NX-MCP-Installer.exe`.
+3. **Build the installer** from a CMD prompt at the repository root:
+
+   ```cmd
+   installer\build_installer.cmd
+   ```
+
+   The script calls `%WINDIR%\Microsoft.NET\Framework64\v4.0.30319\csc.exe` with `/codepage:65001` and writes `NX-MCP-Installer.exe` at the repository root. It embeds the client icons (`installer/icons/*.png` as `ClientIcons.<id>.png` resources) and, when `build/nx-mcp-payload.zip` exists, embeds it as `NxMcpPortablePayload.zip`. Without that payload the EXE is a local installer that expects `python.exe` beside it; with it the EXE is the standalone ~37 MB installer.
+4. **Make the release zip**: copy the built `NX-MCP-Installer.exe` into `dist/nx-mcp-portable/`, then zip that directory as `dist/NX-MCP-Portable-Vx.y.zip`. Add both artifacts to a GitHub Release.
+
+At runtime the standalone installer extracts its embedded payload to `%LOCALAPPDATA%\NX-MCP-Portable` when no adjacent `python.exe` exists; `--extract` only extracts and prints the path. The GUI and CLI entry points are:
+
+```cmd
+NX-MCP-Installer.exe
+NX-MCP-Installer.exe --detect
+NX-MCP-Installer.exe --install <NX root>
+NX-MCP-Installer.exe --uninstall <NX root>
+```
+
+The long-form layout/packaging notes are in [Portable package (Chinese)](docs/portable-package.zh-CN.md); installer internals, client config locations and resource embedding are in [installer/README.zh-CN.md](installer/README.zh-CN.md). The next section lists what those client connections write.
 
 ## The 26 default tools
 
