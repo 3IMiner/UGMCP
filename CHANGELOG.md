@@ -4,9 +4,13 @@
 
 ### Added
 
+- Client cards now use official client application icons (WorkBuddy, Codex,
+  Claude Code/Desktop, CodeBuddy, DeepSeek Harness, Cursor, VS Code, Windsurf)
+  embedded in the installer EXE as resources; extracted from installed client
+  executables or official brand assets.
 - Redesigned installer MCP client selection as a two-column card grid: each
-  client card shows a colored logo badge, name, detection status and an "接入"
-  checkbox; larger window with an independent log area (no more cramped
+  client card shows the real application icon of that client, its name, detection
+  status and an "接入" checkbox; larger window with an independent log area (no more cramped
   scrolling checkbox strip).
 - Installer now offers multi-client MCP configuration: it detects installed AI
   assistants (WorkBuddy, Codex, Claude Code, CodeBuddy, DeepSeek Harness/DSH,

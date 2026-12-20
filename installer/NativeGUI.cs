@@ -198,7 +198,7 @@ internal static class NativeInstaller
         private readonly CheckBox check;
         private readonly Label nameLabel;
         private readonly Label stateLabel;
-        private readonly Label logo;
+        private readonly PictureBox logo;
 
         public string ClientId { get; private set; }
 
@@ -216,17 +216,13 @@ internal static class NativeInstaller
             BackColor = Color.White;
             Cursor = Cursors.Hand;
 
-            logo = new Label();
-            logo.Text = spec.Badge;
-            logo.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
-            logo.ForeColor = Color.White;
-            logo.BackColor = spec.BadgeColor;
-            logo.TextAlign = ContentAlignment.MiddleCenter;
-            logo.Size = new Size(28, 28);
-            logo.Location = new Point(9, 7);
+            logo = new PictureBox();
+            logo.Size = new Size(32, 32);
+            logo.Location = new Point(7, 5);
+            logo.SizeMode = PictureBoxSizeMode.Zoom;
+            logo.BackColor = Color.Transparent;
             logo.Cursor = Cursors.Hand;
-            using (var regionPath = RoundedPath(new Rectangle(0, 0, 28, 28), 7))
-                logo.Region = new Region(regionPath);
+            logo.Image = LoadClientIcon(spec);
             logo.Click += Toggle;
             Controls.Add(logo);
 
@@ -282,6 +278,35 @@ internal static class NativeInstaller
         private void Toggle(object sender, EventArgs e)
         {
             check.Checked = !check.Checked;
+        }
+
+        private static Image LoadClientIcon(McpClientSpec spec)
+        {
+            using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("ClientIcons." + spec.Id + ".png"))
+            {
+                if (stream != null)
+                {
+                    using (var source = new Bitmap(stream))
+                        return new Bitmap(source, new Size(32, 32));
+                }
+            }
+            var fallback = new Bitmap(32, 32);
+            using (var g = Graphics.FromImage(fallback))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var path = RoundedPath(new Rectangle(0, 0, 32, 32), 7))
+                using (var fill = new SolidBrush(spec.BadgeColor))
+                    g.FillPath(fill, path);
+                using (var font = new Font("Segoe UI", 8.5F, FontStyle.Bold))
+                using (var brush = new SolidBrush(Color.White))
+                using (var format = new StringFormat())
+                {
+                    format.Alignment = StringAlignment.Center;
+                    format.LineAlignment = StringAlignment.Center;
+                    g.DrawString(spec.Badge, font, brush, new RectangleF(0, 0, 32, 32), format);
+                }
+            }
+            return fallback;
         }
 
         private static GraphicsPath RoundedPath(Rectangle rect, int radius)
