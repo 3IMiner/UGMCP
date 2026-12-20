@@ -4,6 +4,10 @@
 
 ### Added
 
+- Redesigned installer MCP client selection as a two-column card grid: each
+  client card shows a colored logo badge, name, detection status and an "接入"
+  checkbox; larger window with an independent log area (no more cramped
+  scrolling checkbox strip).
 - Installer now offers multi-client MCP configuration: it detects installed AI
   assistants (WorkBuddy, Codex, Claude Code, CodeBuddy, DeepSeek Harness/DSH,
   Cursor, Claude Desktop, VS Code, Windsurf) and writes `nx-mcp-portable` into

@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
 using System.IO.Compression;
@@ -192,6 +193,110 @@ internal static class NativeInstaller
         Compiler = Path.Combine(windir, @"Microsoft.NET\Framework64\v4.0.30319\csc.exe");
     }
 
+    private sealed class ClientCard : Panel
+    {
+        private readonly CheckBox check;
+        private readonly Label nameLabel;
+        private readonly Label stateLabel;
+        private readonly Label logo;
+
+        public string ClientId { get; private set; }
+
+        public bool Checked
+        {
+            get { return check.Checked; }
+            set { check.Checked = value; }
+        }
+
+        public ClientCard(McpClientSpec spec)
+        {
+            ClientId = spec.Id;
+            Size = new Size(280, 42);
+            Margin = new Padding(4, 3, 4, 3);
+            BackColor = Color.White;
+            Cursor = Cursors.Hand;
+
+            logo = new Label();
+            logo.Text = spec.Badge;
+            logo.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+            logo.ForeColor = Color.White;
+            logo.BackColor = spec.BadgeColor;
+            logo.TextAlign = ContentAlignment.MiddleCenter;
+            logo.Size = new Size(28, 28);
+            logo.Location = new Point(9, 7);
+            logo.Cursor = Cursors.Hand;
+            using (var regionPath = RoundedPath(new Rectangle(0, 0, 28, 28), 7))
+                logo.Region = new Region(regionPath);
+            logo.Click += Toggle;
+            Controls.Add(logo);
+
+            nameLabel = new Label();
+            nameLabel.Text = spec.Name;
+            nameLabel.AutoSize = false;
+            nameLabel.AutoEllipsis = true;
+            nameLabel.Location = new Point(44, 4);
+            nameLabel.Size = new Size(174, 18);
+            nameLabel.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold);
+            nameLabel.ForeColor = Color.FromArgb(15, 23, 42);
+            nameLabel.BackColor = Color.Transparent;
+            nameLabel.Cursor = Cursors.Hand;
+            nameLabel.Click += Toggle;
+            Controls.Add(nameLabel);
+
+            stateLabel = new Label();
+            stateLabel.Text = spec.Detected ? "已检测" : "未检测 · 可手动勾选";
+            stateLabel.AutoSize = true;
+            stateLabel.Location = new Point(45, 23);
+            stateLabel.Font = new Font("Microsoft YaHei UI", 7.5F);
+            stateLabel.ForeColor = spec.Detected ? Color.FromArgb(22, 163, 74) : Color.FromArgb(148, 163, 184);
+            stateLabel.BackColor = Color.Transparent;
+            stateLabel.Cursor = Cursors.Hand;
+            stateLabel.Click += Toggle;
+            Controls.Add(stateLabel);
+
+            check = new CheckBox();
+            check.Text = "接入";
+            check.AutoSize = true;
+            check.Font = new Font("Microsoft YaHei UI", 8F);
+            check.Location = new Point(220, 11);
+            check.BackColor = Color.Transparent;
+            check.Checked = spec.Detected;
+            check.CheckedChanged += delegate { Invalidate(); };
+            Controls.Add(check);
+
+            Click += Toggle;
+            Paint += delegate(object sender, PaintEventArgs e)
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+                using (var path = RoundedPath(rect, 7))
+                {
+                    using (var fill = new SolidBrush(check.Checked ? Color.FromArgb(239, 246, 255) : Color.FromArgb(248, 250, 252)))
+                        e.Graphics.FillPath(fill, path);
+                    using (var pen = new Pen(check.Checked ? Color.FromArgb(79, 107, 230) : Color.FromArgb(226, 232, 240), 1f))
+                        e.Graphics.DrawPath(pen, path);
+                }
+            };
+        }
+
+        private void Toggle(object sender, EventArgs e)
+        {
+            check.Checked = !check.Checked;
+        }
+
+        private static GraphicsPath RoundedPath(Rectangle rect, int radius)
+        {
+            var path = new GraphicsPath();
+            int d = radius * 2;
+            path.AddArc(rect.Left, rect.Top, d, d, 180, 90);
+            path.AddArc(rect.Right - d, rect.Top, d, d, 270, 90);
+            path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
+            path.AddArc(rect.Left, rect.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+    }
+
     private sealed class MainForm : Form
     {
         private const int AccentR = 79;
@@ -218,7 +323,7 @@ internal static class NativeInstaller
         public MainForm()
         {
             Text = Title;
-            ClientSize = new Size(460, 470);
+            ClientSize = new Size(640, 650);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
@@ -243,19 +348,19 @@ internal static class NativeInstaller
             headerBadge.BackColor = Color.FromArgb(AccentR, AccentG, AccentB);
             headerBadge.TextAlign = ContentAlignment.MiddleCenter;
             headerBadge.Size = new Size(58, 20);
-            headerBadge.Location = new Point(384, 12);
+            headerBadge.Location = new Point(566, 12);
             header.Controls.Add(headerTitle);
             header.Controls.Add(headerBadge);
             var underline = new Panel { Dock = DockStyle.Bottom, Height = 2, BackColor = Color.FromArgb(226, 232, 240) };
             header.Controls.Add(underline);
             Controls.Add(header);
 
-            var pathLabel = new Label { Text = "NX 安装路径", AutoSize = true, Location = new Point(16, 62) };
+            var pathLabel = new Label { Text = "NX 安装路径", AutoSize = true, Location = new Point(20, 62) };
             list.DropDownStyle = ComboBoxStyle.DropDown;
             list.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
             list.AutoCompleteSource = AutoCompleteSource.ListItems;
-            list.Location = new Point(92, 58);
-            list.Width = 278;
+            list.Location = new Point(104, 58);
+            list.Width = 428;
             list.Height = 26;
             list.Font = new Font("Microsoft YaHei UI", 9F);
             list.SelectedIndexChanged += (_, __) =>
@@ -263,8 +368,8 @@ internal static class NativeInstaller
                 if (list.SelectedItem != null) list.Text = (string)list.SelectedItem;
             };
             StyleButton(browseBtn, "浏览", Color.FromArgb(241, 245, 249), Color.FromArgb(51, 65, 85));
-            browseBtn.Location = new Point(376, 57);
-            browseBtn.Width = 68;
+            browseBtn.Location = new Point(544, 57);
+            browseBtn.Width = 76;
             browseBtn.Height = 28;
             browseBtn.Click += Browse;
             Controls.Add(pathLabel);
@@ -272,18 +377,18 @@ internal static class NativeInstaller
             Controls.Add(browseBtn);
 
             StyleButton(detectBtn, "重新检测", Color.FromArgb(239, 246, 255), Color.FromArgb(AccentR, AccentG, AccentB));
-            detectBtn.Location = new Point(16, 93);
-            detectBtn.Width = 82;
+            detectBtn.Location = new Point(20, 93);
+            detectBtn.Width = 96;
             detectBtn.Height = 28;
             detectBtn.Click += (_, __) => Run(Detect, null);
 
             StyleButton(installBtn, "安装", Color.FromArgb(AccentR, AccentG, AccentB), Color.White);
             StyleButton(uninstallBtn, "卸载", Color.FromArgb(255, 241, 238), Color.FromArgb(190, 85, 85));
             StyleButton(statusBtn, "状态", Color.FromArgb(241, 245, 249), Color.FromArgb(51, 65, 85));
-            installBtn.Location = new Point(106, 93);
-            uninstallBtn.Location = new Point(194, 93);
-            statusBtn.Location = new Point(282, 93);
-            installBtn.Width = uninstallBtn.Width = statusBtn.Width = 72;
+            installBtn.Location = new Point(124, 93);
+            uninstallBtn.Location = new Point(228, 93);
+            statusBtn.Location = new Point(332, 93);
+            installBtn.Width = uninstallBtn.Width = statusBtn.Width = 96;
             installBtn.Height = uninstallBtn.Height = statusBtn.Height = 28;
             installBtn.Click += (_, __) => RunAction(false);
             uninstallBtn.Click += (_, __) => RunAction(true);
@@ -293,18 +398,21 @@ internal static class NativeInstaller
             Controls.Add(uninstallBtn);
             Controls.Add(statusBtn);
 
-            var clientLabel = new Label { Text = "AI 助手 / MCP 客户端（自动检测，可多选）", AutoSize = true, Location = new Point(16, 130) };
-            clientPanel.Location = new Point(16, 150);
-            clientPanel.Size = new Size(428, 76);
+            var clientLabel = new Label { Text = "AI 助手 / MCP 客户端（自动检测，可多选）", AutoSize = true, Location = new Point(20, 130), Font = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold), ForeColor = Color.FromArgb(15, 23, 42) };
+            var hintLabel = new Label { Text = "勾选后点“安装”写入对应 MCP 配置", AutoSize = true, Location = new Point(426, 133), Font = new Font("Microsoft YaHei UI", 8F), ForeColor = Color.FromArgb(100, 116, 139) };
+            clientPanel.Location = new Point(20, 150);
+            clientPanel.Size = new Size(600, 258);
             clientPanel.FlowDirection = FlowDirection.LeftToRight;
             clientPanel.WrapContents = true;
             clientPanel.AutoScroll = true;
-            clientPanel.BackColor = Color.FromArgb(248, 250, 253);
+            clientPanel.Padding = new Padding(2, 3, 2, 3);
+            clientPanel.BackColor = Color.White;
             Controls.Add(clientLabel);
+            Controls.Add(hintLabel);
             Controls.Add(clientPanel);
 
-            logBox.Location = new Point(16, 236);
-            logBox.Size = new Size(428, 172);
+            logBox.Location = new Point(20, 424);
+            logBox.Size = new Size(600, 178);
             logBox.Multiline = true;
             logBox.ReadOnly = true;
             logBox.ScrollBars = ScrollBars.Vertical;
@@ -440,16 +548,7 @@ internal static class NativeInstaller
             clientPanel.Controls.Clear();
             foreach (var spec in specs)
             {
-                var cb = new CheckBox
-                {
-                    Text = spec.Name + (spec.Detected ? "" : "（未检测）"),
-                    AutoSize = true,
-                    Tag = spec.Id,
-                    Checked = spec.Detected,
-                    ForeColor = spec.Detected ? Color.FromArgb(30, 41, 59) : Color.FromArgb(148, 163, 184),
-                    Margin = new Padding(2, 2, 12, 2)
-                };
-                clientPanel.Controls.Add(cb);
+                clientPanel.Controls.Add(new ClientCard(spec));
             }
             clientPanel.ResumeLayout();
         }
@@ -459,8 +558,8 @@ internal static class NativeInstaller
             var ids = new List<string>();
             foreach (Control c in clientPanel.Controls)
             {
-                var cb = c as CheckBox;
-                if (cb != null && cb.Checked) ids.Add(Convert.ToString(cb.Tag));
+                var card = c as ClientCard;
+                if (card != null && card.Checked) ids.Add(card.ClientId);
             }
             return ids;
         }
@@ -942,6 +1041,8 @@ internal static class NativeInstaller
     {
         public string Id;
         public string Name;
+        public string Badge;
+        public Color BadgeColor;
         public string Kind;
         public string ConfigPath;
         public bool Detected;
@@ -952,27 +1053,27 @@ internal static class NativeInstaller
         string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         string appdata = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         var specs = new List<McpClientSpec>();
-        Action<string, string, string, string, bool> add = (id, name, kind, path, detected) =>
+        Action<string, string, string, Color, string, string, bool> add = (id, name, badge, color, kind, path, detected) =>
         {
-            specs.Add(new McpClientSpec { Id = id, Name = name, Kind = kind, ConfigPath = path, Detected = detected });
+            specs.Add(new McpClientSpec { Id = id, Name = name, Badge = badge, BadgeColor = color, Kind = kind, ConfigPath = path, Detected = detected });
         };
-        add("workbuddy", "WorkBuddy", "json", Path.Combine(home, ".workbuddy", "mcp.json"),
+        add("workbuddy", "WorkBuddy", "W", Color.FromArgb(37, 99, 235), "json", Path.Combine(home, ".workbuddy", "mcp.json"),
             Directory.Exists(Path.Combine(home, ".workbuddy")) || Directory.Exists(Path.Combine(appdata, "WorkBuddy")));
-        add("codex", "Codex", "toml", Path.Combine(home, ".codex", "config.toml"),
+        add("codex", "Codex", "CX", Color.FromArgb(16, 163, 127), "toml", Path.Combine(home, ".codex", "config.toml"),
             Directory.Exists(Path.Combine(home, ".codex")));
-        add("claude", "Claude Code", "json", Path.Combine(home, ".claude", "mcp.json"),
+        add("claude", "Claude Code", "AI", Color.FromArgb(217, 119, 87), "json", Path.Combine(home, ".claude", "mcp.json"),
             Directory.Exists(Path.Combine(home, ".claude")));
-        add("codebuddy", "CodeBuddy", "json", Path.Combine(home, ".codebuddy", "mcp.json"),
+        add("codebuddy", "CodeBuddy", "CB", Color.FromArgb(124, 58, 237), "json", Path.Combine(home, ".codebuddy", "mcp.json"),
             Directory.Exists(Path.Combine(home, ".codebuddy")));
-        add("dsh", "DeepSeek Harness (DSH)", "dsh", Path.Combine(ProfileDir(), "package.json"),
+        add("dsh", "DeepSeek Harness", "DS", Color.FromArgb(79, 107, 230), "dsh", Path.Combine(ProfileDir(), "package.json"),
             Directory.Exists(Path.Combine(home, ".dsh")));
-        add("cursor", "Cursor", "json", Path.Combine(home, ".cursor", "mcp.json"),
+        add("cursor", "Cursor", "Cu", Color.FromArgb(17, 24, 39), "json", Path.Combine(home, ".cursor", "mcp.json"),
             Directory.Exists(Path.Combine(home, ".cursor")) || Directory.Exists(Path.Combine(appdata, "Cursor")));
-        add("claude-desktop", "Claude Desktop", "json", Path.Combine(appdata, "Claude", "claude_desktop_config.json"),
+        add("claude-desktop", "Claude Desktop", "CD", Color.FromArgb(190, 90, 60), "json", Path.Combine(appdata, "Claude", "claude_desktop_config.json"),
             Directory.Exists(Path.Combine(appdata, "Claude")));
-        add("vscode", "VS Code", "json", Path.Combine(appdata, "Code", "User", "mcp.json"),
+        add("vscode", "VS Code", "VS", Color.FromArgb(0, 122, 204), "json", Path.Combine(appdata, "Code", "User", "mcp.json"),
             Directory.Exists(Path.Combine(appdata, "Code", "User")));
-        add("windsurf", "Windsurf", "json", Path.Combine(home, ".codeium", "windsurf", "mcp_config.json"),
+        add("windsurf", "Windsurf", "WS", Color.FromArgb(22, 163, 148), "json", Path.Combine(home, ".codeium", "windsurf", "mcp_config.json"),
             Directory.Exists(Path.Combine(home, ".codeium", "windsurf")) || Directory.Exists(Path.Combine(appdata, "Windsurf")));
         return specs;
     }
