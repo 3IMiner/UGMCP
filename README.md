@@ -279,6 +279,19 @@ adding tools or collecting release evidence.
 
 [Changelog](CHANGELOG.md) · [Release checklist](RELEASE.md) · [Security policy](SECURITY.md) · [MIT license](LICENSE)
 
+## Source and attribution
+
+The early codebase and commit history of this repository derive from
+[DreamEnding/NX_MCP](https://github.com/DreamEnding/NX_MCP) (MIT License,
+original authors including Chream and Skyf0l). Its initial commits (2026-04-17)
+match this repository's commit messages and timestamps; the original copyright
+and MIT permission notice apply to that code. The block/boolean implementation
+also refers to the local `skyf0l/siemens-nx-mcp` project; see
+[Porting from siemens-nx-mcp](docs/porting-from-siemens-nx-mcp.md).
+Changes after the imported baseline (inspection tools, NX2312/NX2412
+acceptance, the installer with multi-client MCP configuration and DSH bundle
+support) are this repository's additions.
+
 ## Star History
 
 If NX MCP helps your workflow, give it a star or share your feedback in an issue.

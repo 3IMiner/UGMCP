@@ -260,6 +260,16 @@ python -m pytest -q -p no:cacheprovider -m "not real_nx" --cov=nx_mcp --cov-bran
 
 [变更记录](CHANGELOG.md) · [发布检查清单](RELEASE.md) · [安全策略](SECURITY.md) · [MIT 许可证](LICENSE)
 
+## 来源与归属
+
+本仓库的早期代码与提交历史源自
+[DreamEnding/NX_MCP](https://github.com/DreamEnding/NX_MCP)（MIT 许可证，原作者包括
+Chream 与 Skyf0l）。其 2026-04-17 的初始提交与本仓库的提交消息、时间戳一致；原
+项目的版权与 MIT 许可声明适用于该部分代码。block/boolean 实现同时参考了本机
+`skyf0l/siemens-nx-mcp` 项目，见[从 siemens-nx-mcp 移植](docs/porting-from-siemens-nx-mcp.md)。
+导入基线之后的改动（测量工具、NX2312/NX2412 验收、多客户端 MCP 配置安装器与
+DSH bundle 支持）为本仓库新增。
+
 ## Star 历史
 
 如果 NX MCP 对你有帮助，欢迎点亮 Star，或通过 Issue 分享使用反馈。

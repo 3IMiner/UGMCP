@@ -4,6 +4,9 @@
 
 ### Added
 
+- Added README source/attribution sections: the early codebase derives from
+  DreamEnding/NX_MCP (MIT), and the block/boolean port refers to
+  skyf0l/siemens-nx-mcp.
 - Client cards now use official client application icons (WorkBuddy, Codex,
   Claude Code/Desktop, CodeBuddy, DeepSeek Harness, Cursor, VS Code, Windsurf)
   embedded in the installer EXE as resources; extracted from installed client
