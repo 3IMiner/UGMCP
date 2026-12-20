@@ -1278,6 +1278,100 @@ internal static class NativeInstaller
         }
     }
 
+    private static void WriteDshBundleFiles(Action<string> log)
+    {
+        var pkg = Json.Parse("{\"private\":true}");
+        pkg.Set("name", BundleId);
+        pkg.Set("version", "0.2.0-dev0");
+        pkg.Set("type", "module");
+        pkg.Set("description", "Siemens NX MCP server for DSH (24 CAD tools via local NX bridge)");
+        var exports = pkg.GetObject("exports");
+        exports.Set("./locale/*.json", "./locale/*.json");
+        exports.Set("./icon", "./icon.png");
+        var files = pkg.GetArray("files");
+        files.Add("cordis.patch.yml");
+        files.Add("locale/*.json");
+        files.Add("icon.png");
+        files.Add("README.md");
+        pkg.GetObject("dsh").GetObject("bundle").Set("patch", "./cordis.patch.yml");
+        WriteUtf8NoBom(Path.Combine(BundleDir, "package.json"), pkg.ToJson() + ((char)10).ToString());
+
+        string localeDir = Path.Combine(BundleDir, "locale");
+        Directory.CreateDirectory(localeDir);
+        var en = Json.Parse("{}");
+        var enMeta = en.GetObject("meta");
+        enMeta.Set("title", "Siemens NX MCP");
+        enMeta.Set("description", "Connect Siemens NX through the local NX MCP bridge: create, inspect and measure CAD models with 24 tools.");
+        WriteUtf8NoBom(Path.Combine(localeDir, "en.json"), en.ToJson() + ((char)10).ToString());
+        var zh = Json.Parse("{}");
+        var zhMeta = zh.GetObject("meta");
+        zhMeta.Set("title", "Siemens NX MCP");
+        zhMeta.Set("description", "通过本地 NX MCP 桥连接 Siemens NX，使用 24 个工具创建、查询与测量 CAD 模型。");
+        WriteUtf8NoBom(Path.Combine(localeDir, "zh.json"), zh.ToJson() + ((char)10).ToString());
+        WriteUtf8NoBom(Path.Combine(BundleDir, "README.md"),
+            "# Siemens NX MCP for DSH\n\nConnects DSH to a local Siemens NX MCP bridge (24 CAD tools).\n");
+        WriteDshIcon(Path.Combine(BundleDir, "icon.png"));
+    }
+
+    private static void WriteDshIcon(string destination)
+    {
+        string source = Path.Combine(Root, "setup", "nxmcp-icon.png");
+        if (File.Exists(source)) { File.Copy(source, destination, true); return; }
+        using (var bmp = new Bitmap(64, 64))
+        {
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var fill = new SolidBrush(Color.FromArgb(79, 107, 230))) g.FillRectangle(fill, 0, 0, 64, 64);
+                using (var font = new Font("Segoe UI", 18F, FontStyle.Bold))
+                using (var brush = new SolidBrush(Color.White))
+                using (var format = new StringFormat())
+                {
+                    format.Alignment = StringAlignment.Center;
+                    format.LineAlignment = StringAlignment.Center;
+                    g.DrawString("NX", font, brush, new RectangleF(0, 0, 64, 64), format);
+                }
+            }
+            bmp.Save(destination, ImageFormat.Png);
+        }
+    }
+
+    private static string FindOnPath(string name)
+    {
+        string path = Environment.GetEnvironmentVariable("PATH") ?? "";
+        foreach (var raw in path.Split(';'))
+        {
+            string dir = raw.Trim().Trim((char)34);
+            if (dir.Length == 0) continue;
+            try
+            {
+                string candidate = Path.Combine(dir, name);
+                if (File.Exists(candidate)) return candidate;
+            }
+            catch { }
+        }
+        return null;
+    }
+
+    private static void SyncDshProfileInstall(Action<string> log)
+    {
+        string profileName = Env("DSH_PROFILE");
+        if (string.IsNullOrEmpty(profileName)) profileName = "desktop";
+        string dsh = FindOnPath("dsh.cmd");
+        if (dsh == null) dsh = FindOnPath("dsh.exe");
+        if (dsh == null) dsh = FindOnPath("dsh.bat");
+        if (dsh == null)
+        {
+            log("未找到 dsh CLI；请重启 DSH 或运行: dsh plugin --profile " + profileName + " install");
+            return;
+        }
+        var result = RunProcess("cmd.exe", "/c " + Q(dsh) + " plugin --profile " + Q(profileName) + " install", log);
+        if (result.Code != 0)
+            log("警告：dsh plugin install 退出码 " + result.Code + "；请手动执行 dsh plugin --profile " + profileName + " install");
+        else
+            log("已通过 dsh CLI 同步 profile 依赖");
+    }
+
     private static void WireDsh(bool remove, Action<string> log)
     {
         Directory.CreateDirectory(BundleDir);
@@ -1300,6 +1394,7 @@ internal static class NativeInstaller
             "          NX_MCP_STATE_DIR: '" + st + "'\r\n" +
             "        failOnStartupError: false\r\n";
         WriteUtf8NoBom(Path.Combine(BundleDir, "cordis.patch.yml"), patch);
+        WriteDshBundleFiles(log);
 
         var profile = ProfileDir();
         var packageJson = Path.Combine(profile, "package.json");
@@ -1333,6 +1428,7 @@ internal static class NativeInstaller
                     catch (Exception ex) { log("警告：无法移除 " + module + ": " + ex.Message); }
                 }
                 log("已撤销 DSH 接线: " + profile);
+                SyncDshProfileInstall(log);
                 return;
             }
 
@@ -1362,6 +1458,7 @@ internal static class NativeInstaller
                 }
             }
             log("已接入 DSH profile: " + profile);
+            SyncDshProfileInstall(log);
         }
         catch (Exception ex)
         {

@@ -57,7 +57,7 @@ NX-MCP-Installer.exe --uninstall <NX根目录> :: 静默卸载
 | Codex | `~/.codex/config.toml` | `[mcp_servers.nx-mcp-portable]` TOML |
 | Claude Code | `~/.claude/mcp.json` | `mcpServers` JSON |
 | CodeBuddy | `~/.codebuddy/mcp.json` | `mcpServers` JSON |
-| DeepSeek Harness (DSH) | `~/.dsh/profiles/desktop/package.json` | bundle 接线 |
+| DeepSeek Harness (DSH) | `~/.dsh/profiles/desktop` | 合规 bundle（`package.json` 含 `dsh.bundle.patch`、locale/icon），并通过 `dsh plugin --profile desktop install` 同步依赖 |
 | Cursor | `~/.cursor/mcp.json` | `mcpServers` JSON |
 | Claude Desktop | `%APPDATA%/Claude/claude_desktop_config.json` | `mcpServers` JSON |
 | VS Code | `%APPDATA%/Code/User/mcp.json` | `mcpServers` JSON |
@@ -70,6 +70,9 @@ NX-MCP-Installer.exe --uninstall <NX根目录> :: 静默卸载
   客户端中移除 `nx-mcp-portable` 条目。
 - 未检测到的客户端仍可手动勾选（会创建其配置目录），适合客户端装在非默认
   位置的情况。
+- DSH 接线由安装器生成合规 bundle 文件（含 `dsh.bundle.patch`、locale、icon），
+  再调用 `dsh plugin --profile <name> install` 同步 pnpm 依赖；重启 DSH 后会
+  加载 `@local/nx-mcp-portable`（24 个 NX MCP 工具）。
 - 写入完成后需要重启/重载对应 AI 助手；WorkBuddy、Claude Code、Codex 等
   新会话启动时读取配置。
 

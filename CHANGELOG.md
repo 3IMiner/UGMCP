@@ -63,6 +63,12 @@
 
 ### Fixed
 
+- DSH bundle manifest now follows the official format (`dsh.bundle.patch`, `type`,
+  `exports` with locale/icon, `files`, locale en/zh, 128px icon). After wiring the
+  prefix, the installer runs `dsh plugin --profile <name> install` so pnpm writes
+  the dependency into the lockfile and keeps the profile bundle link across DSH
+  restarts. Previously DSH reported `availability: missing` because the manifest
+  lacked `dsh.bundle.patch` and the link was pruned on every restart.
 - Standalone `NX-MCP-Installer.exe` now embeds the portable Python runtime
   (`NxMcpPortablePayload.zip`) and extracts it to `%LOCALAPPDATA%\NX-MCP-Portable`
   when no local `python.exe` is beside the EXE, so the single downloaded installer
