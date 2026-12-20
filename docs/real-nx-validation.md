@@ -1,5 +1,51 @@
 # Real NX validation gate
 
+## Two-version local matrix (2026-12-20)
+
+Run on a clean checkout at commit `d450e32` with two locally installed releases:
+NX 2312 (`ugraf.exe` 2312.3001, embedded Python 3.10.12) and NX 2412
+(`ugraf.exe` 2412.3001, embedded Python 3.11.9). Both were exercised with the
+Python batch bridge through `scripts/test-real-nx.ps1` and produced these results:
+
+| Check | NX 2312 | NX 2412 |
+| --- | --- | --- |
+| Runtime probe journal (`examples/nx_runtime_probe.py`) | passed, no MCP/Pydantic inside NX | passed, no MCP/Pydantic inside NX |
+| `tests/test_real_nx.py` + `test_real_nx_measurement.py` + `test_real_nx_modeling.py` | **10 passed** (16.4 s) | **10 passed** (16.9 s) |
+| Two-process restart (`tests/test_real_nx_restart.py`) | **1 passed** (38.4 s) | **1 passed** (35.2 s) |
+| `nx_mcp.evidence` JSON with `git_dirty=true` probe (untracked test runner), same commit | passed | passed |
+| C# GUI bridge build (`nx_gui_bridge/build.ps1 -NxRoot ...`) | compiled (4 DLLs) | compiled (4 DLLs) |
+
+Test coverage of the 10 acceptance tests: metric/inch units save/close/reopen,
+two certified workflows, four-line sketch profile + STEP, unsafe-request
+rejection, metric/inch inspection bounds/volume/distance, reverse extrusion and
+ID error cases, block creation, subtract, unite and intersect.
+
+The runtime probe was recorded as clean (`git_dirty=false`) before the runner
+script existed; the runner re-probed after creating the script, so its evidence
+records `git_dirty=true` at the same `d450e32` tree. Record a clean probe on the
+candidate commit before citing evidence for release.
+
+The C# GUI bridge is compiled for both releases but **interactive GUI runtime**
+was not exercised in this run. Its operator procedure is in
+[gui-bridge.md](gui-bridge.md); build outputs with matching `gui-bridge.json`
+files are under `build/nx2312-gui-bridge` and `build/nx2412-gui-bridge`.
+
+### Reproduce with the runner script
+
+```powershell
+# From the repository root, once per installed NX:
+pwsh -File scripts\test-real-nx.ps1 -NxRoot "D:\Program Files\Siemens\NX2312"
+pwsh -File scripts\test-real-nx.ps1 -NxRoot "D:\Program Files\Siemens\NX2412"
+# optional flags: -Label myrun -Iterations 20 -SkipRestart -SkipEvidence
+```
+
+Each run writes to `build\real-nx-<label>\`: `probe.json`, `acceptance.xml`,
+`restart.xml`, `evidence.json` and the generated CAD under `workspace\`. Each
+run uses a unique run prefix so old artifacts are never overwritten (do not run
+it against a work part or the default profile). It never modifies the NX
+installation. It requires an idle state directory; it stops NX batch processes
+it started when finished.
+
 ## NX2312 development validation (2026-12-19)
 
 The development tree passed the Python batch acceptance on NX 2312

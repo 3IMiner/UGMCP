@@ -4,6 +4,10 @@
 
 ### Added
 
+- `scripts/test-real-nx.ps1`: one-command Python batch real-NX acceptance
+  for any installed NX root (runtime probe, MCP acceptance, two-process restart,
+  evidence JSON). Verified on NX2312 and NX2412 on 2026-12-20: 10 acceptance +
+  1 restart passed on both; C# GUI bridge compiles against both releases.
 - Ported modeling capability from the local `siemens-nx-mcp` reference:
   `nx_create_block` (block feature at an optional corner origin) and `nx_boolean`
   (`unite`/`subtract`/`intersect` over opaque body ids). Both bridges, typed

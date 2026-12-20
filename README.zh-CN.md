@@ -235,6 +235,10 @@ python -m mypy src/nx_mcp
 python -m pytest -q -p no:cacheprovider -m "not real_nx" --cov=nx_mcp --cov-branch --cov-fail-under=78
 ```
 
+在已安装的 Siemens NX 上做真实 NX 验收（Python 批处理桥），运行
+`pwsh -File scripts\test-real-nx.ps1 -NxRoot "D:\Program Files\Siemens\NX2412"`，
+已在 NX2312 与 NX2412 上验证。详见[真实 NX 验证](docs/real-nx-validation.md)。
+
 普通测试不需要 NX。CI 执行 Python 测试、覆盖率检查、打包、接口一致性检查，以及隔离的 Windows C# 测试程序。
 真实 NX 验收在专用运行器上单独执行。新增工具或收集发布证据前，请阅读[贡献指南](CONTRIBUTING.md)。
 
