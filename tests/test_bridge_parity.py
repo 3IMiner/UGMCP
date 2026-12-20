@@ -38,6 +38,7 @@ import pytest
 
 from nx_mcp.bridge import _MAX_MESSAGE_BYTES, BRIDGE_PROTOCOL_VERSION, BridgeServer
 from nx_mcp.certified import CERTIFIED_TOOL_NAMES
+from nx_mcp.certified import SIDECAR_ONLY_TOOL_NAMES
 from nx_mcp.nx_bridge import NXOpenExecutor
 from nx_mcp.workspace import Workspace
 
@@ -391,8 +392,9 @@ def test_the_bridges_agree_on_every_command(python_bridge, csharp_bridge):
 
 
 def test_both_bridges_implement_the_certified_tools(python_bridge, csharp_bridge):
-    assert set(python_bridge.commands) == CERTIFIED_TOOL_NAMES
-    assert set(csharp_bridge.commands) == CERTIFIED_TOOL_NAMES
+    bridge_tools = CERTIFIED_TOOL_NAMES - SIDECAR_ONLY_TOOL_NAMES
+    assert set(python_bridge.commands) == bridge_tools
+    assert set(csharp_bridge.commands) == bridge_tools
 
 
 @pytest.mark.fake_nx

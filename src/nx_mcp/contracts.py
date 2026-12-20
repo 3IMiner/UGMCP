@@ -13,6 +13,9 @@ __all__ = [
     "BlockResult",
     "BooleanResult",
     "BoundingBoxResult",
+    "CaptureContractResult",
+    "ContractBody",
+    "DesignContract",
     "DistanceResult",
     "ExportResult",
     "ExtrudeResult",
@@ -28,6 +31,7 @@ __all__ = [
     "Point2D",
     "StatusResult",
     "ToolSuccess",
+    "VerifyContractResult",
     "VolumeResult",
 ]
 
@@ -212,4 +216,65 @@ class MakeSolidResult(BaseModel):
     status: Literal["success"] = "success"
     feature: ObjectRef
     bodies: list[ObjectRef]
+    message: str = ""
+
+
+class ContractBody(BaseModel):
+    """One body's geometry recorded in a design contract."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: Literal["solid", "sheet", "other"]
+    volume: float | None = Field(default=None, allow_inf_nan=False, ge=0)
+    volume_units: Literal["mm^3", "inch^3"] | None = None
+    minimum: Point3D
+    maximum: Point3D
+    dimensions: Point3D
+    face_count: int | None = None
+
+
+class DesignContract(BaseModel):
+    """A saved description of the work part's expected geometry."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[1] = 1
+    name: str
+    captured_utc: str
+    units: Literal["mm", "inch"]
+    part_name: str | None = None
+    body_count: int
+    feature_count: int
+    sketch_count: int
+    bodies: list[ContractBody]
+
+
+class CaptureContractResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["success"] = "success"
+    name: str
+    path: str
+    units: Literal["mm", "inch"]
+    body_count: int
+    feature_count: int
+    sketch_count: int
+    captured_utc: str
+    message: str = ""
+
+
+class VerifyContractResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["success"] = "success"
+    name: str
+    passed: bool
+    units_expected: Literal["mm", "inch"]
+    units_actual: Literal["mm", "inch"] | None
+    body_count_expected: int
+    body_count_actual: int
+    matched_bodies: int
+    rel_tol: float = Field(allow_inf_nan=False, ge=0)
+    abs_tol: float = Field(allow_inf_nan=False, ge=0)
+    issues: list[str]
     message: str = ""

@@ -19,7 +19,7 @@
 
 ---
 
-NX MCP exposes 24 typed tools for creating parts, drawing sketches, extruding
+NX MCP exposes 26 typed tools for creating parts, drawing sketches, extruding
 solids, inspecting and measuring model objects, and exporting STEP or STL. A Python MCP server runs
 outside NX; a local bridge executes NXOpen calls inside the NX process.
 
@@ -160,7 +160,7 @@ that both processes use the same absolute `NX_MCP_STATE_DIR`.
 
 ## Tools
 
-The default `tools/list` contains exactly **24 tools**:
+The default `tools/list` contains exactly **26 tools**:
 
 | Area | Tools |
 | --- | --- |
@@ -169,10 +169,13 @@ The default `tools/list` contains exactly **24 tools**:
 | Export | `nx_export_step` |
 | Inspection | `nx_list_sketches`, `nx_list_bodies`, `nx_list_features` |
 | Measurement | `nx_measure_body`, `nx_get_bounding_box`, `nx_measure_volume`, `nx_measure_distance` |
+| Design contract | `nx_capture_contract`, `nx_verify_contract` |
 | Sketches | `nx_create_sketch`, `nx_sketch_line`, `nx_sketch_rectangle`, `nx_finish_sketch` |
 | Modeling | `nx_extrude`, `nx_make_solid`, `nx_create_block`, `nx_boolean` |
 | Export (mesh) | `nx_export_stl` |
 | Recovery and view | `nx_undo`, `nx_fit_view` |
+
+The **design contract** workflow records the current work part bodies, solid volumes and bounding boxes with `nx_capture_contract`; after edits, reopen or a version change, `nx_verify_contract` re-measures and reports pass/fail differences (with relative/absolute tolerances). It composes existing inspection tools in the sidecar and writes under `contracts/<name>.json` in the workspace.
 
 Tools publish typed inputs, structured results and MCP operation hints. Geometry
 inputs use the work part's **native units**, reported by `nx_status.units` as

@@ -72,7 +72,7 @@ NX-MCP-Installer.exe --uninstall <NX根目录> :: 静默卸载
   位置的情况。
 - DSH 接线由安装器生成合规 bundle 文件（含 `dsh.bundle.patch`、locale、icon），
   再调用 `dsh plugin --profile <name> install` 同步 pnpm 依赖；重启 DSH 后会
-  加载 `@local/nx-mcp-portable`（24 个 NX MCP 工具）。
+  加载 `@local/nx-mcp-portable`（26 个 NX MCP 工具）。
 - 写入完成后需要重启/重载对应 AI 助手；WorkBuddy、Claude Code、Codex 等
   新会话启动时读取配置。
 

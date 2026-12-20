@@ -19,7 +19,7 @@
 
 ---
 
-NX MCP 提供 24 个具有类型定义的工具，用于创建零件、绘制草图、拉伸实体、布尔运算、查询与测量模型对象，以及导出 STEP 或 STL。
+NX MCP 提供 26 个具有类型定义的工具，用于创建零件、绘制草图、拉伸实体、布尔运算、查询与测量模型对象，以及导出 STEP 或 STL。
 Python MCP 服务在 NX 进程外运行，本地桥接程序在 NX 进程内执行 NXOpen 调用。
 
 > [!IMPORTANT]
@@ -148,7 +148,7 @@ Journal 会自动加载当前仓库的 `src/`；默认 Python 桥无需在 NX �
 
 ## 工具列表
 
-默认 `tools/list` 仅包含以下 **24 个工具**：
+默认 `tools/list` 仅包含以下 **26 个工具**：
 
 | 类别 | 工具 |
 | --- | --- |
@@ -157,10 +157,13 @@ Journal 会自动加载当前仓库的 `src/`；默认 Python 桥无需在 NX �
 | 导出 | `nx_export_step` |
 | 对象查询 | `nx_list_sketches`、`nx_list_bodies`、`nx_list_features` |
 | 测量 | `nx_measure_body`、`nx_get_bounding_box`、`nx_measure_volume`、`nx_measure_distance` |
+| 设计契约 | `nx_capture_contract`、`nx_verify_contract` |
 | 草图 | `nx_create_sketch`、`nx_sketch_line`、`nx_sketch_rectangle`、`nx_finish_sketch` |
 | 建模 | `nx_extrude`、`nx_make_solid`、`nx_create_block`、`nx_boolean` |
 | 导出（网格） | `nx_export_stl` |
 | 恢复与视图 | `nx_undo`、`nx_fit_view` |
+
+**设计契约**用 `nx_capture_contract` 记录当前工作零件的 body、实体体积与包围盒，保存到工作区 `contracts/<name>.json`；修改、重开或换版本后，用 `nx_verify_contract` 重新测量并按容差比对，返回 pass/fail 及差异。它由 sidecar 编排已有测量工具实现。
 
 工具提供类型化输入、结构化结果和 MCP 操作提示。
 几何输入使用工作零件的**原生单位**，由 `nx_status.units` 返回 `mm` 或 `inch`。

@@ -31,6 +31,7 @@ from nx_mcp.contracts import (
     StatusResult,
     VolumeResult,
 )
+from nx_mcp.design_contract import register_design_contract_tools
 from nx_mcp.workspace import Workspace, WorkspaceViolation, validate_step_destination
 
 
@@ -63,8 +64,11 @@ CERTIFIED_TOOL_NAMES = {
     "nx_export_stl",
     "nx_undo",
     "nx_fit_view",
+    "nx_capture_contract",
+    "nx_verify_contract",
 }
 
+SIDECAR_ONLY_TOOL_NAMES = {"nx_capture_contract", "nx_verify_contract"}
 
 def create_certified_server(
     bridge: BridgeCaller,
@@ -277,6 +281,8 @@ def create_certified_server(
     async def nx_fit_view() -> OperationResult:
         """Fit the active modeling view."""
         return OperationResult(**await call("nx_fit_view", {}))
+
+    register_design_contract_tools(mcp, call, workspace)
 
     if enable_experimental:
         from nx_mcp.experimental import add_experimental_tools
