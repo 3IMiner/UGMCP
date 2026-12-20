@@ -27,6 +27,7 @@ dev = [
 [project.scripts]
 nx-mcp = "nx_mcp.server:main"
 nx-mcp-smoke = "nx_mcp.real_smoke:main"
+nx-mcp-accept = "nx_mcp.real_runner:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

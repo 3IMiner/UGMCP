@@ -255,7 +255,7 @@ python -m pytest -q -p no:cacheprovider -m "not real_nx" --cov=nx_mcp --cov-bran
 ```
 
 For real-NX acceptance on an installed Siemens NX (Python batch bridge), run
-`pwsh -File scripts\test-real-nx.ps1 -NxRoot "D:\Program Files\Siemens\NX2412"`;
+`python -m nx_mcp.real_runner --nx-root "D:/Program Files/Siemens/NX2412"`;
 validated on NX2312 and NX2412. See [real-NX validation](docs/real-nx-validation.md).
 
 Ordinary tests do not require NX. CI runs Python tests, coverage, packaging,
