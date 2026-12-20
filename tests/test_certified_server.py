@@ -106,7 +106,6 @@ async def test_certified_tools_publish_operation_hints():
     read_only = {
         "nx_status", "nx_list_sketches", "nx_list_bodies", "nx_list_features",
         "nx_measure_body", "nx_get_bounding_box", "nx_measure_volume", "nx_measure_distance",
-        "nx_verify_contract",
     }
     destructive = {
         "nx_save_part", "nx_close_part", "nx_export_step", "nx_undo", "nx_make_solid",

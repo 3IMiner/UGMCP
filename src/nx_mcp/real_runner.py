@@ -229,7 +229,6 @@ class RealNxRunner:
                     "tests/test_real_nx.py",
                     "tests/test_real_nx_measurement.py",
                     "tests/test_real_nx_modeling.py",
-                    "tests/test_real_nx_contract.py",
                 ],
                 self.acceptance_xml,
                 prefix=f"{self.run_prefix}-accept",

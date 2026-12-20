@@ -1,6 +1,6 @@
 # UGMCP — Siemens NX MCP server
 
-**Local MCP automation for Siemens NX: 26 typed tools, Design Contracts, and a self-contained multi-client installer.**
+**Local MCP automation for Siemens NX: 24 typed tools and a self-contained multi-client installer.**
 
 [简体中文](README.zh-CN.md) · [Releases](https://github.com/3IMiner/UGMCP/releases) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)
 
@@ -8,21 +8,20 @@
 
 ## What this project is — and which projects it integrates
 
-UGMCP is a local MCP server **integration** for Siemens NX. It is assembled on top of two existing open-source projects, then extended with our own acceptance work and a new design-contract layer.
+UGMCP is a local MCP server **integration** for Siemens NX. It is assembled on top of two existing open-source projects, then extended with our own acceptance work and installer integration.
 
 | Source | Role | What was integrated into UGMCP |
 | --- | --- | --- |
 | [DreamEnding/NX_MCP](https://github.com/DreamEnding/NX_MCP) — MIT | **Base project** | The early codebase and commit history of this repository come from it: Python sidecar, typed Pydantic contracts, authenticated loopback NX bridge (Python batch and C# GUI), initial certified tools, and the test layout. |
 | [skyf0l/siemens-nx-mcp](https://github.com/skyf0l/siemens-nx-mcp) — reference | **Reference implementation** | We studied its NXOpen call sequences and acceptance lessons. `nx_create_block` and `nx_boolean` were adapted to UGMCP's bridge/tool architecture (not copied wholesale); mapping in [Porting from siemens-nx-mcp](docs/porting-from-siemens-nx-mcp.md). |
-| This repository — work after the imported baseline | **Integration and new layer** | Measurement/inspection tools (bounding box, volume, distance), the block/boolean port, NX2312/NX2412 real-NX acceptance, the self-contained multi-client installer with real client icons and DSH bundle support, and the **Design Contract** tools. |
+| This repository — work after the imported baseline | **Integration and additions** | Measurement/inspection tools (bounding box, volume, distance), the block/boolean port, NX2312/NX2412 real-NX acceptance, the self-contained multi-client installer with real client icons and DSH bundle support. |
 
-Current development line: **0.2.0.dev0**, latest packaged release **V1.6**, default MCP surface **26 tools**.
+Current development line: **0.2.0.dev0**, latest packaged release **V1.6**, default MCP surface **24 tools**.
 
-### What is genuinely new here
+### What this line adds
 
-- **Design Contract** — `nx_capture_contract` / `nx_verify_contract`: save a part's body geometry and re-check it after edits, reopening or a version change. This is an orchestration layer over existing inspection tools, not another CAD-kernel tool list.
 - **Self-contained installer with multi-client wiring** — one EXE embeds Python, installs the NX add-in, detects nine AI assistants, writes the MCP configuration for the ones you tick, keeps backups, and prepares a compliant DSH bundle. Each card uses that client's real application icon.
-- **Reproducible acceptance** — the current line has numeric real-NX runs on NX2312 and NX2412, including the design-contract workflow and a two-process restart check.
+- **Reproducible acceptance** — the current line has numeric real-NX runs on NX2312 and NX2412, including block/boolean checks and a two-process restart test.
 
 Source and license details are repeated at the end in [Source and attribution](#source-and-attribution); the short version is that the base is MIT-licensed upstream work and must keep its attribution.
 
@@ -46,8 +45,7 @@ Siemens NX work part
 
 So the `mcpServers.nx-mcp-portable` block is only **how the client starts the local stdio MCP server**: `command`, `args` and environment variables. The wire protocol is MCP; Python is the implementation language of this sidecar. Node MCP servers normally declare `npx` in the same place.
 
-- The MCP sidecar registers **26 typed tools**. **24** map to bridge commands implemented in both bridges (`src/nx_mcp/nx_bridge.py` and `nx_gui_bridge/NxMcpGuiBridge.cs`, checked by `tests/test_bridge_parity.py`).
-- **2** are sidecar-only: `nx_capture_contract` and `nx_verify_contract`. They call other MCP-sidecar tools internally and add **no bridge command**.
+- The MCP sidecar registers **24 typed tools**. All **24** map to bridge commands implemented in both bridges (`src/nx_mcp/nx_bridge.py` and `nx_gui_bridge/NxMcpGuiBridge.cs`, checked by `tests/test_bridge_parity.py`).
 - The MCP server itself is built on the official Python `mcp` SDK (`mcp.server.mcpserver.MCPServer`, stdio transport).
 
 | MCP tool | Bridge command called | What happens |
@@ -57,10 +55,8 @@ So the `mcpServers.nx-mcp-portable` block is only **how the client starts the lo
 | `nx_boolean` | `nx_boolean` | NXOpen boolean feature builder for unite / subtract / intersect |
 | `nx_extrude` | `nx_extrude` | NXOpen extrude builder on the selected sketch |
 | `nx_measure_volume` | `nx_measure_volume` | NX mass-properties measurement, converted to the work part's units |
-| `nx_capture_contract` | **none (sidecar-only)** | calls `nx_status`, `nx_list_bodies`, `nx_list_features`, `nx_list_sketches`, `nx_get_bounding_box`, `nx_measure_volume`; writes `contracts/<name>.json` |
-| `nx_verify_contract` | **none (sidecar-only)** | calls the same measurement tools, matches bodies geometrically and reports differences |
 
-The full list is in [The 26 default tools](#the-26-default-tools) below. The base's legacy 0.1 tools are hidden and are not part of this contract.
+The full list is in [The 24 default tools](#the-24-default-tools) below. The base's legacy 0.1 tools are hidden and are not part of this surface.
 
 ## Install (recommended path)
 
@@ -84,7 +80,6 @@ Runtime locations:
 | NX bridge and menu files | `<NX root>/NXMCP` |
 | Bridge state and `bridge.json` | `%LOCALAPPDATA%/NX-MCP-Portable/state` |
 | Default workspace | `%LOCALAPPDATA%/NX-MCP-Portable/workspace` |
-| Design contracts | `<workspace>/contracts/<name>.json` |
 
 ### AI assistants the installer can configure
 
@@ -183,7 +178,7 @@ NX-MCP-Installer.exe --uninstall <NX root>
 
 The long-form layout/packaging notes are in [Portable package (Chinese)](docs/portable-package.zh-CN.md); installer internals, client config locations and resource embedding are in [installer/README.zh-CN.md](installer/README.zh-CN.md). The next section lists what those client connections write.
 
-## The 26 default tools
+## The 24 default tools
 
 | Group | Tools |
 | --- | --- |
@@ -195,53 +190,25 @@ The long-form layout/packaging notes are in [Portable package (Chinese)](docs/po
 | Inspection | `nx_list_sketches`, `nx_list_bodies`, `nx_list_features` |
 | Export | `nx_export_step`, `nx_export_stl` |
 | Recovery and view | `nx_undo`, `nx_fit_view` |
-| Design contract | `nx_capture_contract`, `nx_verify_contract` |
 
 All tools have typed inputs, structured results and MCP operation hints. Geometry and measurement values use the work part's native units (`nx_status.units` is `mm` or `inch`). Object IDs returned by tools live in the current NX session and are not persistent identifiers across reopen.
 
 The older 0.1 tool set is hidden by default and not part of this surface; see [0.1 → 0.2 migration](docs/migration-0.2.md). STEP → USD conversion is a separate validation example, not an MCP tool. The [inspection contract](docs/inspection-contract.md) describes implemented measurement semantics.
 
-## Design Contract: the new layer
-
-A design contract is a JSON snapshot of what the current work part is expected to look like. Capture it once, keep working, then verify it after an edit, a reopen, or a change of NX version.
-
-```text
-nx_create_part({"path":"demo/block.prt","units":"mm"})
-nx_create_block({"length":20,"width":10,"height":5})
-nx_capture_contract({"name":"block-v1"})
-nx_verify_contract({"name":"block-v1"})       → passed: true
-
-nx_create_block({"length":5,"width":5,"height":5,"origin":{"x":0,"y":0,"z":0}})
-nx_boolean({"operation":"subtract","target_id":"<body id>","tool_ids":["<cutter id>"]})
-nx_verify_contract({"name":"block-v1"})       → passed: false; issues: ["volume expected 1000, actual 875 ..."]
-```
-
-`nx_capture_contract(name)` records the body count, per-body kind (solid or other), solid volume and unit, absolute-frame bounding box (minimum, maximum, dimensions), feature count and sketch count into `contracts/<name>.json` in the configured workspace. Only `[A-Za-z0-9._-]` names of 1–64 characters are accepted, and the destination is validated against the workspace boundary.
-
-`nx_verify_contract(name, rel_tol=1e-4, abs_tol=1e-6)` re-measures the current part and pairs recorded bodies with actual bodies using their geometry, not stale object IDs. It returns `passed`, `matched_bodies`, expected/actual units and body counts, and an `issues` list describing volume, bounding box, unit or body-count changes. Both tolerances are configurable; a unit change is reported as a failure.
-
-Design notes:
-
-- This is a **body-level geometric contract** — useful for regression and agent verification, not a full featured-model history or PMI checker.
-- Bounding boxes are in the work part's absolute frame, so translation counts as a change; curved-body boxes come from NX's bounding-box query and may be conservative.
-- For non-solid bodies there is no volume check; their bounding box and count still participate.
-- The tools compose the existing inspection tools in the sidecar and add **no new bridge commands**. They do not call `nx_measure_body`; see Known gaps.
-
-## Example workflow: block, then verify a change
+## Example workflow: block and boolean
 
 | Step | Call | Notes |
 | --- | --- | --- |
-| 1 | `nx_status` | Confirm bridge and check there is no unexpected active part |
+| 1 | `nx_status` | Confirm the bridge and check there is no unexpected active part |
 | 2 | `nx_create_part` | `{"path":"demo/block.prt","units":"mm"}` |
-| 3 | `nx_create_block` | `{"length":20,"width":10,"height":5}` |
-| 4 | `nx_capture_contract` | `{"name":"block-v1"}` |
-| 5 | `nx_verify_contract` | `{"name":"block-v1"}` — expect `passed: true` |
-| 6 | `nx_save_part`, `nx_close_part`, `nx_open_part` | Reopen the part; verify again — the contract survives without object IDs |
-| 7 | `nx_create_block` + `nx_boolean` | Add a cutter and subtract it from the body |
-| 8 | `nx_verify_contract` | Expect `passed: false` with a volume issue |
-| 9 | `nx_undo` twice, `nx_verify_contract` | Undo the boolean and the cutter; expect `passed: true` again |
+| 3 | `nx_create_block` | `{"length":20,"width":10,"height":5}` — retain the returned body id |
+| 4 | `nx_create_block` | cutter: `{"length":5,"width":5,"height":5,"origin":{"x":0,"y":0,"z":0}}` — retain its body id |
+| 5 | `nx_boolean` | `{"operation":"subtract","target_id":"<body id>","tool_ids":["<cutter id>"]}` |
+| 6 | `nx_measure_volume`, `nx_get_bounding_box` | after the cut: volume 875 mm³, body dimensions 20 × 10 × 5 mm, body count 1 |
+| 7 | `nx_undo` twice | undo the boolean and the cutter block, restoring the 20 × 10 × 5 block (volume 1000 mm³) |
+| 8 | `nx_save_part`, `nx_export_step` | save the part and export STEP using workspace-relative paths |
 
-For saving, closing and reopening, use workspace-relative paths. A freshly opened part receives new object IDs; query `nx_list_bodies` before another modeling call.
+Use fresh output paths and confirm the intended work part before making changes. Replace `<body id>` / `<cutter id>` with the actual `body.id` values returned by the block calls. Object IDs are session references: query `nx_list_bodies` again after undo, rollback or reopening a part. Object lists verify model structure; use measurement tools for exact dimensions.
 
 ## Safety and scope
 
@@ -255,18 +222,18 @@ For saving, closing and reopening, use workspace-relative paths. A freshly opene
 
 | Scope | Result |
 | --- | --- |
-| Non-NX test suite | 528 passed, 28 skipped. Four existing Windows ACL GUI-startup tests fail in this environment and also failed before this feature line. |
-| Real NX2412 (Python batch bridge) | 11 acceptance tests passed (10 existing + design contract), plus the two-process restart test; artifacts in `build/real-nx-nx2412-contract3`. |
-| Real NX2312 (Python batch bridge) | 11 acceptance tests passed plus restart; artifacts in `build/real-nx-nx2312-contract`. |
+| Non-NX test suite | 524 passed, 28 skipped. Four existing Windows ACL GUI-startup tests fail in this environment and also failed before this feature line. |
+| Real NX2412 (Python batch bridge) | 10 acceptance tests passed, plus the two-process restart test; artifacts in `build/real-nx-nx2412-v16clean`. |
+| Real NX2312 (Python batch bridge) | 10 acceptance tests passed, plus the two-process restart test; artifacts in `build/real-nx-nx2312-v16clean`. |
 | C# GUI bridge | Builds against NX assemblies and passes the parity/host tests; interactive GUI-bridge acceptance for the current candidate remains to be re-run. |
 
 Known gaps:
 
-- `nx_measure_body` returns an NX facet-topology API error for ordinary solid bodies on NX2412. The Design Contract workflow deliberately does not depend on it. Fixing this tool is follow-up work.
+- `nx_measure_body` returns an NX facet-topology API error for ordinary solid bodies on NX2412. Fixing this tool is follow-up work.
 - XZ/YZ sketch line/rectangle coordinate handling still needs correction; the XY path is validated.
 - Real-NX evidence covers the Python batch bridge; use the GUI bridge only within the limits described in its guide.
 
-Evidence lives under `build/real-nx-nx2412-contract3` and `build/real-nx-nx2312-contract` in the build workspace; commands and criteria are in [Real-NX validation](docs/real-nx-validation.md). Mock tests do not certify native CAD behavior.
+Evidence lives under `build/real-nx-nx2412-v16clean` and `build/real-nx-nx2312-v16clean` in the build workspace; commands and criteria are in [Real-NX validation](docs/real-nx-validation.md). Mock tests do not certify native CAD behavior.
 
 ## Development and tests
 
@@ -281,7 +248,7 @@ python -m nx_mcp.real_runner --nx-root "D:/Program Files/Siemens/NX2412"
 
 | Path | Contents |
 | --- | --- |
-| `src/nx_mcp/` | Sidecar server and tools (`certified.py`, `design_contract.py`), contracts, bridge client, real runner |
+| `src/nx_mcp/` | Sidecar server and tools (`certified.py`), contracts, bridge client, real runner |
 | `nx_gui_bridge/` | C# NX GUI bridge and build script |
 | `installer/` | Native WinForms installer, client icons, README |
 | `tests/` | Unit, integration, fake-NX and real-NX tests |
@@ -305,7 +272,7 @@ python -m nx_mcp.real_runner --nx-root "D:/Program Files/Siemens/NX2412"
 
 The early codebase and commit history of this repository derive from [DreamEnding/NX_MCP](https://github.com/DreamEnding/NX_MCP) (MIT License; original authors include Chream and Skyf0l). Its original copyright and MIT permission notice apply to that code. The block/boolean work also refers to the local `skyf0l/siemens-nx-mcp` reference; see [Porting from siemens-nx-mcp](docs/porting-from-siemens-nx-mcp.md).
 
-Work added after that baseline includes: typed measurement and inspection tools, block/boolean validation on NX2312 and NX2412, the self-contained installer with multi-client MCP configuration and DSH bundle support, and the Design Contract tools. This README was rewritten for this project; the original project's documentation is not reproduced here.
+Work added after that baseline includes: typed measurement and inspection tools, block/boolean validation on NX2312 and NX2412, the self-contained installer with multi-client MCP configuration and DSH bundle support. This README was rewritten for this project; the original project's documentation is not reproduced here.
 
 ## License
 

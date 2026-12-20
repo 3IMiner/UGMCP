@@ -4,7 +4,6 @@
 
 ### Added
 
-- Design Contract tools: `nx_capture_contract` snapshots body count, solid volumes and bounding boxes under workspace/contracts; `nx_verify_contract` re-measures and compares with relative/absolute tolerances, returning pass/fail issues. Uses existing inspection tools; sidecar-only, no bridge change. Default tools are now 26.
 - Added README source/attribution sections: the early codebase derives from
   DreamEnding/NX_MCP (MIT), and the block/boolean port refers to
   skyf0l/siemens-nx-mcp.

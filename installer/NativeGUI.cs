@@ -1284,7 +1284,7 @@ internal static class NativeInstaller
         pkg.Set("name", BundleId);
         pkg.Set("version", "0.2.0-dev0");
         pkg.Set("type", "module");
-        pkg.Set("description", "Siemens NX MCP server for DSH (26 CAD tools via local NX bridge)");
+        pkg.Set("description", "Siemens NX MCP server for DSH (24 CAD tools via local NX bridge)");
         var exports = pkg.GetObject("exports");
         exports.Set("./locale/*.json", "./locale/*.json");
         exports.Set("./icon", "./icon.png");
@@ -1301,15 +1301,15 @@ internal static class NativeInstaller
         var en = Json.Parse("{}");
         var enMeta = en.GetObject("meta");
         enMeta.Set("title", "Siemens NX MCP");
-        enMeta.Set("description", "Connect Siemens NX through the local NX MCP bridge: create, inspect and measure CAD models with 26 tools.");
+        enMeta.Set("description", "Connect Siemens NX through the local NX MCP bridge: create, inspect and measure CAD models with 24 tools.");
         WriteUtf8NoBom(Path.Combine(localeDir, "en.json"), en.ToJson() + ((char)10).ToString());
         var zh = Json.Parse("{}");
         var zhMeta = zh.GetObject("meta");
         zhMeta.Set("title", "Siemens NX MCP");
-        zhMeta.Set("description", "通过本地 NX MCP 桥连接 Siemens NX，使用 26 个工具创建、查询与测量 CAD 模型。");
+        zhMeta.Set("description", "通过本地 NX MCP 桥连接 Siemens NX，使用 24 个工具创建、查询与测量 CAD 模型。");
         WriteUtf8NoBom(Path.Combine(localeDir, "zh.json"), zh.ToJson() + ((char)10).ToString());
         WriteUtf8NoBom(Path.Combine(BundleDir, "README.md"),
-            "# Siemens NX MCP for DSH\n\nConnects DSH to a local Siemens NX MCP bridge (26 CAD tools).\n");
+            "# Siemens NX MCP for DSH\n\nConnects DSH to a local Siemens NX MCP bridge (24 CAD tools).\n");
         WriteDshIcon(Path.Combine(BundleDir, "icon.png"));
     }
 
