@@ -1,290 +1,219 @@
-<p align="center">
-  <img src="docs/assets/readme-hero.svg" width="1200" alt="NX MCP — Siemens NX 本地 CAD 自动化" />
-</p>
+# UGMCP — Siemens NX MCP 服务器
 
-<h1 align="center">NX MCP</h1>
+**把 Siemens NX 接到本地 MCP 客户端：26 个类型化工具、Design Contract（设计契约）工作流，以及一个自包含的多客户端安装器。**
 
-<p align="center"><strong>通过 MCP 客户端连接 Siemens NX，实现本地 CAD 自动化。</strong></p>
+[English](README.md) · [Releases](https://github.com/3IMiner/UGMCP/releases) · [变更记录](CHANGELOG.md) · [MIT 许可证](LICENSE)
 
-<p align="center">
-  <a href="https://github.com/3IMiner/UGMCP/actions/workflows/ci.yml"><img src="https://github.com/3IMiner/UGMCP/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
-  <a href="pyproject.toml"><img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&amp;logoColor=white" alt="Python 3.10+" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-14B8A6" alt="MIT license" /></a>
-  <a href="https://github.com/3IMiner/UGMCP/stargazers"><img src="https://img.shields.io/github/stars/3IMiner/UGMCP?style=flat&amp;color=38BDF8" alt="GitHub stars" /></a>
-</p>
+> 当前开发线：**0.2.0.dev0**，最新打包版本 **V1.6**。这是开发预览版；哪些经过验证、哪些还没有，见[验证状态](#验证状态)。
 
-<p align="center"><a href="README.md">English</a> · <strong>简体中文</strong></p>
+## UGMCP 是什么
 
-<p align="center"><a href="#快速开始">快速开始</a> · <a href="#工具列表">工具列表</a> · <a href="#建模示例">建模示例</a> · <a href="#文档导航">文档导航</a></p>
+UGMCP 是面向 Siemens NX 的本地 MCP（Model Context Protocol）服务器。支持 MCP 的 AI 助手通过 stdio 启动 Python sidecar；sidecar 负责校验类型化请求，再通过本机带认证的 NX 桥，把 NXOpen 调用放到 NX 主线程执行。这样，智能体拿到的是一套有类型、可检查的 CAD 工具面。
 
----
+客户端配置里的 `command` / `args`（例如 `python.exe -m nx_mcp.server`）是**本地 stdio MCP 服务器的标准启动方式**；Node 写的 MCP 通常在同一位置写 `npx`。真正的协议是 MCP JSON-RPC，Python 只是这个 sidecar 的实现语言，不是“套壳”。
 
-NX MCP 提供 26 个具有类型定义的工具，用于创建零件、绘制草图、拉伸实体、布尔运算、查询与测量模型对象，以及导出 STEP 或 STL。
-Python MCP 服务在 NX 进程外运行，本地桥接程序在 NX 进程内执行 NXOpen 调用。
+### 这一线做了什么
 
-> [!IMPORTANT]
->
-> **开发预览版 — `0.2.0.dev0`。** 历史验证覆盖 NX2506 上的 Python 批处理桥和
-> NX2206 上的 C# GUI 桥。同一干净候选版本在两种环境中的发布验收仍待完成。
-> 详见[能力与验证状态](#能力与验证状态)。
+- **Design Contract（设计契约）**：`nx_capture_contract` 和 `nx_verify_contract` 把“这次修改有没有把模型改坏”变成可重复的测量校验。它编排已有检查工具，不是把 CAD 工具清单再抄一遍。
+- **自包含安装器 + 多客户端接线**：一个 EXE 内嵌 Python 运行时、安装 NX 桥，自动检测 9 个 AI 助手；你勾选谁，它就为谁写对应的 MCP 配置，并保留备份、生成合规的 DeepSeek Harness bundle。每张客户端卡片使用该客户端的**真实应用图标**。
+- **真实 NX 验收**：当前线在 NX2312 和 NX2412 上做了带数值断言的验收，覆盖设计契约完整往返和两进程重启。
 
-| 绘制与建模 | 检查与恢复 | 保存与导出 |
-| :--- | :--- | :--- |
-| 创建草图、绘制直线与矩形、拉伸实体。 | 查询实体和特征，撤销操作并适配视图。 | 打开和保存 NX 零件，导出 STEP 文件。 |
+## 安装（推荐）
 
-## 工作原理
+从 [Releases](https://github.com/3IMiner/UGMCP/releases/tag/V1.6) 下载：
 
-```mermaid
-flowchart LR
-    Client["MCP 客户端"] -->|stdio| Sidecar["Python 外部服务"]
-    Sidecar -->|"经过认证的本机 JSON-RPC"| Bridge["NX 桥接程序：Python 或 C#"]
-    Bridge -->|"主线程 NXOpen 调用"| NX["Siemens NX"]
-```
+- **`NX-MCP-Installer.exe`**：单文件自包含安装器（约 37 MB），不需要另外安装 Python。
+- **`NX-MCP-Portable-V1.6.zip`**：便携包，内含同样的安装器与运行时。
 
-外部服务负责工具 schema、输入校验和 MCP 响应；桥接程序负责 NX 会话、对象引用、撤销标记和模型操作。
-外部服务可以在没有 NX 的环境中启动，CAD 调用则需要已运行的桥接程序。
+步骤：
 
-| 桥接方式 | 适用场景 | 已有运行记录 |
-| --- | --- | --- |
-| **C# GUI** | 在打开的 NX 窗口中建模，调用之间界面保持可操作 | NX2206 |
-| **Python 批处理** | 显式启用，通过阻塞式 Journal 循环执行操作 | NX2506 |
+1. **完全关闭 Siemens NX**；
+2. 运行安装器，选择 NX 安装根目录（例如 `D:/Program Files/Siemens/NX2412`）；
+3. 在 **“AI 助手 / MCP 客户端”** 卡片网格里勾选要接入的助手（已检测到的默认勾选）；
+4. 点击 **安装**；
+5. **重新启动 NX**，让启动桥加载；**重启所选的 AI 助手**（DeepSeek Harness / DSH 需要完全退出再打开）；
+6. 让助手调用 `nx_status`；桥在线时会返回 `connected: true`、NX 版本与 `bridge_implementation`。
 
-两种桥接方式提供相同的默认工具接口。**每个状态目录只运行一个桥接程序。**
-协议设计见[架构文档](docs/architecture.md)，GUI 调度和部署细节见[GUI 桥接指南](docs/gui-bridge.md)。
+运行位置：
 
-## 快速开始
+| 项目 | 位置 |
+| --- | --- |
+| 便携运行时与 `nx_mcp` 包 | `%LOCALAPPDATA%/NX-MCP-Portable` |
+| NX 桥 DLL 与菜单文件 | `<NX 根目录>/NXMCP` |
+| 桥状态与 `bridge.json` | `%LOCALAPPDATA%/NX-MCP-Portable/state` |
+| 默认工作区 | `%LOCALAPPDATA%/NX-MCP-Portable/workspace` |
+| 设计契约文件 | `<工作区>/contracts/<name>.json` |
 
-### 1. 安装外部服务
+### 安装器支持的 AI 助手
 
-需要 **Windows**、本机原生 **Siemens NX**、**Python 3.10+**、**PowerShell 7**、Git，
-以及支持 stdio 服务的 MCP 客户端。首次运行请使用可丢弃的测试工作区。
+| 助手 | 写入位置 |
+| --- | --- |
+| WorkBuddy | `~/.workbuddy/mcp.json`（`mcpServers` JSON） |
+| Codex | `~/.codex/config.toml`（`[mcp_servers.nx-mcp-portable]` TOML） |
+| Claude Code | `~/.claude/mcp.json` |
+| CodeBuddy | `~/.codebuddy/mcp.json` |
+| DeepSeek Harness（DSH） | profile bundle `@local/nx-mcp-portable`，用 `dsh plugin --profile desktop install` 同步依赖 |
+| Cursor | `~/.cursor/mcp.json` |
+| Claude Desktop | `%APPDATA%/Claude/claude_desktop_config.json` |
+| VS Code | `%APPDATA%/Code/User/mcp.json` |
+| Windsurf | `~/.codeium/windsurf/mcp_config.json` |
+
+安装器只增删 `nx-mcp-portable` 这一项，保留其他 MCP server；第一次修改已有配置前会写 `<配置>.nxmcp-backup`；卸载时只移除本条目。DSH bundle 带有规范的 `dsh.bundle.patch` 清单、locale/icon 元数据和正确的 profile 依赖链接。
+
+## 手动开发环境
+
+需要：Windows、本机 Siemens NX、Python 3.10+、Git，以及支持 stdio 的 MCP 客户端。
 
 ```powershell
 git clone https://github.com/3IMiner/UGMCP.git
-Set-Location UGMCP
+cd UGMCP
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -e .
-New-Item -ItemType Directory -Force 'C:\NX_MCP_WORKSPACE' | Out-Null
+./.venv/Scripts/python.exe -m pip install -e ".[dev]"
 ```
 
-后续命令均在仓库根目录执行。请将示例中的 NX 安装路径、仓库路径和用户路径替换为实际值。
-如果网络需要代理，请在克隆或安装依赖前完成代理配置。
-
-### 2. 启动一种 NX 桥接程序
-
-<details>
-<summary><strong>方案 A — C# 交互式桥接</strong></summary>
-
-使用本机 NX 程序集编译：
-
-```powershell
-.\nx_gui_bridge\build.ps1 -NxRoot 'C:\Program Files\Siemens\NX2206'
-```
-
-在生成的 DLL 旁创建 `nx_gui_bridge/build/gui-bridge.json`：
-
-```json
-{
-  "workspace": "C:\\NX_MCP_WORKSPACE",
-  "state_dir": "C:\\Users\\<you>\\.nx-mcp"
-}
-```
-
-在 NX 中选择 **File → Execute → NX Open**（`Ctrl+U`），加载
-`nx_gui_bridge/build/NxMcpGuiBridge.dll`。再次运行可停止桥接。
-环境变量的优先级高于 JSON 配置。
-
-加载未签名 DLL 需要 NX Open .NET 作者许可证（`dotnet_author`）；
-否则需使用 NX 的 `SignDotNet.exe` 签名。
-签名、启动时加载和客户端 AppData 隔离问题详见[GUI 桥接指南](docs/gui-bridge.md)。
-
-</details>
-
-<details>
-<summary><strong>方案 B — Python 批处理桥接</strong></summary>
-
-在专用 PowerShell 终端中设置桥接环境，然后通过 NX Journal Runner 运行示例脚本：
-
-```powershell
-$env:NX_MCP_WORKSPACE = 'C:\NX_MCP_WORKSPACE'
-$env:NX_MCP_STATE_DIR = Join-Path $env:USERPROFILE '.nx-mcp'
-$env:NX_MCP_ALLOW_UNVERIFIED_PYTHON_BRIDGE = '1'
-$env:NX_MCP_BRIDGE_STOP_FILE = Join-Path $env:NX_MCP_WORKSPACE "bridge-$([guid]::NewGuid()).stop"
-Write-Output "Stop the bridge by creating: $env:NX_MCP_BRIDGE_STOP_FILE"
-& 'C:\Program Files\Siemens\NX2506\NXBIN\run_journal.exe' (Join-Path (Get-Location) 'examples/start_nx_bridge.py')
-```
-
-命令会持续运行并处理请求。停止时，在另一个终端使用 `New-Item -ItemType File` 创建输出中显示的停止文件。
-Journal 会自动加载当前仓库的 `src/`；默认 Python 桥无需在 NX 内安装 MCP 或 Pydantic。
-该运行方式仅用于批处理。
-
-</details>
-
-### 3. 配置 MCP 客户端
-
-使用虚拟环境中 Python 的**绝对路径**。工作区和状态目录必须与桥接配置一致，
-并将 `<you>` 替换为实际用户名。
+开发检出的 MCP 配置示例（用绝对路径，并保证桥与 sidecar 的 `NX_MCP_STATE_DIR` 相同）：
 
 ```json
 {
   "mcpServers": {
-    "nx-mcp": {
-      "command": "C:\\src\\NX_MCP\\.venv\\Scripts\\python.exe",
+    "nx-mcp-portable": {
+      "command": "C:/src/UGMCP/.venv/Scripts/python.exe",
       "args": ["-m", "nx_mcp.server"],
       "env": {
-        "NX_MCP_WORKSPACE": "C:\\NX_MCP_WORKSPACE",
-        "NX_MCP_STATE_DIR": "C:\\Users\\<you>\\.nx-mcp"
+        "NX_MCP_WORKSPACE": "C:/NX_MCP_WORKSPACE",
+        "NX_MCP_STATE_DIR": "C:/Users/<you>/.nx-mcp"
       }
     }
   }
 }
 ```
 
-重新加载客户端并调用 `nx_status`。连接成功时返回 `connected: true`、NX 版本，
-以及 `bridge_implementation`（`python_batch` 或 `csharp_gui`）。
-没有工作零件时，`active_part` 和 `units` 均为 `null`。
+C# GUI 桥的构建、签名与启动加载见 [GUI bridge](docs/gui-bridge.md)；Python 批处理桥的启动与验收命令见 [真实 NX 验收](docs/real-nx-validation.md)。CAD 调用前需要先启动桥；`nx_status` 可以在没有桥时调用，用来查看连接状态。
 
-如果返回 `NX_BRIDGE_UNAVAILABLE`，请检查桥接程序是否已启动，以及两个进程是否使用相同的绝对路径 `NX_MCP_STATE_DIR`。
-
-## 工具列表
-
-默认 `tools/list` 仅包含以下 **26 个工具**：
+## 默认的 26 个工具
 
 | 类别 | 工具 |
 | --- | --- |
-| 会话状态 | `nx_status` |
+| 会话 | `nx_status` |
 | 零件文件 | `nx_create_part`、`nx_open_part`、`nx_save_part`、`nx_close_part` |
-| 导出 | `nx_export_step` |
-| 对象查询 | `nx_list_sketches`、`nx_list_bodies`、`nx_list_features` |
-| 测量 | `nx_measure_body`、`nx_get_bounding_box`、`nx_measure_volume`、`nx_measure_distance` |
-| 设计契约 | `nx_capture_contract`、`nx_verify_contract` |
 | 草图 | `nx_create_sketch`、`nx_sketch_line`、`nx_sketch_rectangle`、`nx_finish_sketch` |
-| 建模 | `nx_extrude`、`nx_make_solid`、`nx_create_block`、`nx_boolean` |
-| 导出（网格） | `nx_export_stl` |
+| 建模 | `nx_create_block`、`nx_extrude`、`nx_make_solid`、`nx_boolean` |
+| 测量 | `nx_get_bounding_box`、`nx_measure_body`、`nx_measure_volume`、`nx_measure_distance` |
+| 查询 | `nx_list_sketches`、`nx_list_bodies`、`nx_list_features` |
+| 导出 | `nx_export_step`、`nx_export_stl` |
 | 恢复与视图 | `nx_undo`、`nx_fit_view` |
+| 设计契约 | `nx_capture_contract`、`nx_verify_contract` |
 
-**设计契约**用 `nx_capture_contract` 记录当前工作零件的 body、实体体积与包围盒，保存到工作区 `contracts/<name>.json`；修改、重开或换版本后，用 `nx_verify_contract` 重新测量并按容差比对，返回 pass/fail 及差异。它由 sidecar 编排已有测量工具实现。
+所有工具都有类型化输入、结构化结果和 MCP 操作提示。几何与测量值使用当前工作零件的原生单位（`nx_status.units` 为 `mm` 或 `inch`）。工具返回的对象 ID 只属于当前 NX 会话，重开零件后不是永久标识。
 
-工具提供类型化输入、结构化结果和 MCP 操作提示。
-几何输入使用工作零件的**原生单位**，由 `nx_status.units` 返回 `mm` 或 `inch`。
-若单位缺失或为 `null`，请先确认单位再建模。
+0.1 的旧工具默认隐藏、不在本工具面中，见[0.1 → 0.2 迁移](docs/migration-0.2.md)。STEP → USD 是独立的验证示例，不是 MCP 工具；测量语义见[测量契约](docs/inspection-contract.md)。
 
-其余 34 个旧版工具默认隐藏且未经验证，启用条件见[0.1 迁移指南](docs/migration-0.2.md)，
-C# 桥不支持这些工具。STEP 转 USD 是[独立验证示例](docs/usd-validation.md)，不是 MCP 工具。
-测量 API 仍处于[方案设计阶段](docs/inspection-contract.md)。
+## Design Contract：这一版的新层
 
-## 建模示例
+设计契约是当前工作零件的 JSON 几何快照：保存一次，继续改模型，然后在修改后、重开后或换 NX 版本后验证。
 
-在新零件中创建一个 **20 × 10 × 12.5 mm** 的长方体。
-下表是 MCP 工具调用顺序，不是 Python 脚本；请通过客户端传入对应参数。
-使用尚未存在的输出路径，并在修改前确认目标工作零件。
+```text
+nx_create_part({"path":"demo/block.prt","units":"mm"})
+nx_create_block({"length":20,"width":10,"height":5})
+nx_capture_contract({"name":"block-v1"})
+nx_verify_contract({"name":"block-v1"})       → passed: true
 
-| 步骤 | 工具 | 参数或需要保留的结果 |
-| --- | --- | --- |
-| 1 | `nx_status` | 检查连接和当前零件 |
-| 2 | `nx_create_part` | `{"path":"demo/block.prt","units":"mm"}` |
-| 3 | `nx_create_sketch` | `{"plane":"XY"}`；将 `object.id` 保存为 `sketch_id` |
-| 4 | `nx_sketch_rectangle` | `{"sketch_id":"<id>","corner1":{"x":0,"y":0},"corner2":{"x":20,"y":10}}` |
-| 5 | `nx_finish_sketch` | `{"sketch_id":"<id>"}` |
-| 6 | `nx_extrude` | `{"sketch_id":"<id>","distance":12.5}` |
-| 7 | `nx_list_bodies`、`nx_list_features` | 检查返回的实体和特征 |
-| 8 | `nx_save_part` | `{}` |
-| 9 | `nx_export_step` | `{"path":"demo/block.stp"}` |
-
-将 `<id>` 替换为第 3 步实际返回的草图 ID。示例使用 XY 平面；
-XZ/YZ 平面的直线和矩形坐标处理目前仍需修正。
-对象列表只能验证模型结构，不能代替精确尺寸测量。
-[NX 建模技能](skills/nx-modeling/SKILL.md)说明了智能体应如何处理单位、零件归属、结果验证和错误恢复。
-
-## 操作边界
-
-- **文件路径：**传入相对于 `NX_MCP_WORKSPACE` 的路径，两端都会检查文件边界。
-  几何命令操作当前工作零件，因此修改前需先确定目标零件。
-- **保存与关闭：**仅作用于工作零件，不遍历整个装配树。
-  保存不完整时返回错误并保留撤销历史；“保存后关闭”不会继续丢弃该零件。
-- **对象 ID：**是会话引用，不是永久资产标识。撤销、失败操作回滚或关闭并重新打开零件后，需查询新的 ID。
-- **错误恢复：**当 `details.execution_state` 为 `unknown` 时，不要自动重放修改命令，应先检查模型。
-  回滚失败会阻止后续写入，直到完成显式恢复；详见[恢复约定](docs/architecture.md#object-and-operation-lifecycle)。
-- **本机访问：**桥接仅监听 `127.0.0.1`，并对请求进行认证。
-  状态目录应仅供当前用户访问，因为 `bridge.json` 包含会话令牌。
-  远程网络暴露和 Teamcenter 托管会话不在当前支持范围内。
-
-## 能力与验证状态
-
-默认可用、自动化测试通过和真实 NX 验收是不同的结论。
-
-| 范围 | 已有证据与待验证边界 |
-| --- | --- |
-| 默认建模流程 | 开发工作区已通过 NX2506 与 NX2312 批处理验收；干净发布候选的完整矩阵仍待验证 |
-| 交互式 GUI 桥 | 有 NX2206 历史验收记录；当前对应候选版本仍待验收 |
-| 原生单位 | 开发工作区的 Python/NX2506 与 NX2312 已验证毫米及英寸零件保存后重开与精确体积；GUI 运行验证待完成 |
-| 失败与恢复分支 | 有本地故障注入测试；并非所有错误分支都完成了真实 NX 验收 |
-| 旧版工具与 USD 转换 | 不属于默认工具接口，分别有独立验证要求 |
-
-具体版本、日期和验收标准见[真实 NX 验证](docs/real-nx-validation.md)、
-[M1 状态](docs/m1-status.md)、[M2 状态](docs/m2-status.md)和[发布检查清单](RELEASE.md)。
-假 NX 测试或 C# 编译成功不能证明原生 CAD 行为已通过验收。
-
-## 开发
-
-在 PowerShell 7 中使用仓库虚拟环境：
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-python -m pip install -e ".[dev]"
-python -m pre_commit install --install-hooks
-python -m pre_commit run --all-files
-python -m mypy src/nx_mcp
-python -m pytest -q -p no:cacheprovider -m "not real_nx" --cov=nx_mcp --cov-branch --cov-fail-under=78
+nx_create_block({"length":5,"width":5,"height":5,"origin":{"x":0,"y":0,"z":0}})
+nx_boolean({"operation":"subtract","target_id":"<body id>","tool_ids":["<cutter id>"]})
+nx_verify_contract({"name":"block-v1"})       → passed: false; issues: ["volume expected 1000, actual 875 ..."]
 ```
 
-在已安装的 Siemens NX 上做真实 NX 验收（Python 批处理桥），运行
-`python -m nx_mcp.real_runner --nx-root "D:/Program Files/Siemens/NX2412"`，
-已在 NX2312 与 NX2412 上验证。详见[真实 NX 验证](docs/real-nx-validation.md)。
+`nx_capture_contract(name)` 会把 body 数量、每个 body 的类型（solid 或 other）、solid 体积与单位、绝对坐标系包围盒（minimum、maximum、dimensions）、特征数与草图数写入工作区的 `contracts/<name>.json`。名字只允许 1–64 个 `[A-Za-z0-9._-]` 字符，且目标路径必须落在工作区内。
 
-普通测试不需要 NX。CI 执行 Python 测试、覆盖率检查、打包、接口一致性检查，以及隔离的 Windows C# 测试程序。
-真实 NX 验收在专用运行器上单独执行。新增工具或收集发布证据前，请阅读[贡献指南](CONTRIBUTING.md)。
+`nx_verify_contract(name, rel_tol=1e-4, abs_tol=1e-6)` 重新测量当前零件，按几何特征匹配契约里的 body 与当前 body，不依赖会失效的对象 ID。返回 `passed`、`matched_bodies`、期望/实际的单位与 body 数，以及列出体积、包围盒、单位或 body 数量变化的 `issues`。两个容差都可配置；单位变化直接判定失败。
 
-## 文档导航
+设计说明：
 
-详细技术文档目前以英文为主。
+- 这是 **body 级的几何契约**，用于回归和智能体验证，不是完整的特征历史或 PMI 检查器；
+- 包围盒取工作零件绝对坐标系，因此平移也会判为变化；曲面件包围盒来自 NX 查询，可能是保守值；
+- 非 solid 的 body 不检查体积，但仍检查包围盒与数量；
+- 这两个工具在 sidecar 编排已有测量工具，**不增加桥命令**，也刻意不依赖 `nx_measure_body`（见已知缺口）。
 
-| 文档 | 内容 |
+## 示例流程：建块，再验证一次修改
+
+| 步骤 | 调用 | 说明 |
+| --- | --- | --- |
+| 1 | `nx_status` | 确认桥状态，检查没有意外的活动零件 |
+| 2 | `nx_create_part` | `{"path":"demo/block.prt","units":"mm"}` |
+| 3 | `nx_create_block` | `{"length":20,"width":10,"height":5}` |
+| 4 | `nx_capture_contract` | `{"name":"block-v1"}` |
+| 5 | `nx_verify_contract` | `{"name":"block-v1"}`：应为 `passed: true` |
+| 6 | `nx_save_part`、`nx_close_part`、`nx_open_part` | 重开后再次验证：契约不依赖对象 ID |
+| 7 | `nx_create_block` + `nx_boolean` | 加一个 cutter block 并做切除 |
+| 8 | `nx_verify_contract` | 应为 `passed: false`，issues 指向体积变化 |
+| 9 | `nx_undo` 两次 + `nx_verify_contract` | 撤销 boolean 与 cutter；应为 `passed: true` |
+
+保存、关闭、重开都使用工作区相对路径。刚打开的零件会得到新的对象 ID，继续建模前先用 `nx_list_bodies` 查询。
+
+## 安全与范围
+
+- **工作区：** 文件参数都是工作区相对路径，两端都会检查边界；命令作用于当前工作零件，不遍历整个装配树。
+- **状态目录：** 桥只监听 `127.0.0.1` 并校验请求认证；`bridge.json` 含会话令牌，请保持状态目录私有。一个状态目录只对应一个桥。
+- **恢复：** 若 `details.execution_state` 为 `unknown`，不要盲目重放修改命令，应先检查模型。回滚失败会阻止后续写入直到显式恢复，见[恢复约定](docs/architecture.md#object-and-operation-lifecycle)。
+- **保存/关闭：** 保存失败会返回错误并保留撤销历史；“保存后关闭”不会静默丢弃零件。
+- **不在范围内：** 远程网络暴露、Teamcenter 托管会话、装配级修改。
+
+## 验证状态
+
+| 范围 | 结果 |
 | --- | --- |
-| [架构](docs/architecture.md) | 进程边界、协议、对象生命周期与恢复 |
-| [GUI 桥接](docs/gui-bridge.md) | C# 编译、配置、加载和 NX2206 验证记录 |
-| [真实 NX 验证](docs/real-nx-validation.md) | 批处理配置、验收命令与运行证据 |
-| [NX 建模技能](skills/nx-modeling/SKILL.md) | 使用现有工具的智能体建模流程 |
-| [0.1 → 0.2 迁移](docs/migration-0.2.md) | 工具与参数变化 |
-| [MCP SDK v2 迁移](docs/migration-mcp-sdk-2.md) | 官方 Python SDK 依赖与客户端兼容性 |
-| [STEP → USD 验证](docs/usd-validation.md) | 独立转换与几何检查 |
-| [查询与测量约定](docs/inspection-contract.md) | 已实现的单位、包围盒、体积与距离约定 |
-| [从 siemens-nx-mcp 移植](docs/porting-from-siemens-nx-mcp.md) | 参考工具如何映射到本项目、如何继续移植 |
+| 非 NX 测试套件 | 528 passed、28 skipped；4 个既有的 Windows ACL GUI 启动测试在本环境失败，本功能线之前也同样失败。 |
+| 真实 NX2412（Python 批处理桥） | 11 个验收测试通过（原有 10 个 + 设计契约 1 个），另加两进程重启测试 1 个；产物在 `build/real-nx-nx2412-contract3`。 |
+| 真实 NX2312（Python 批处理桥） | 11 个验收测试通过 + 重启测试 1 个；产物在 `build/real-nx-nx2312-contract`。 |
+| C# GUI 桥 | 能针对 NX 程序集构建，并通过 parity / host 测试；本候选的交互式 GUI 桥真实 NX 验收仍需重跑。 |
 
-[变更记录](CHANGELOG.md) · [发布检查清单](RELEASE.md) · [安全策略](SECURITY.md) · [MIT 许可证](LICENSE)
+已知缺口：
+
+- `nx_measure_body` 在 NX2412 上对普通实体返回 NX 的“expects a facet topology”API 错误；Design Contract 流程已避开它，修复该工具属于后续工作。
+- XZ/YZ 平面的草图直线/矩形坐标处理仍需修正；目前验证过的是 XY 路径。
+- 真实 NX 证据覆盖 Python 批处理桥；GUI 桥请按它自己的指南与限制使用。
+
+真实证据位于构建工作区的 `build/real-nx-nx2412-contract3` 与 `build/real-nx-nx2312-contract`；命令与判定标准见[真实 NX 验收](docs/real-nx-validation.md)。mock 测试不能代替真实 NX 行为认证。
+
+## 开发与测试
+
+```powershell
+python -m pytest -q -p no:cacheprovider -m "not real_nx" --basetemp .pytest-tmp
+python -m nx_mcp.real_runner --nx-root "D:/Program Files/Siemens/NX2412"
+```
+
+`nx_mcp.real_runner` 会启动批处理桥、运行真实 NX 测试文件、停止桥、执行两进程重启检查并收集运行时证据。新工具应补单元测试与真实 NX 测试，并保持输入/输出 schema 类型化；参见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 `CLAUDE.md`。
+
+## 仓库结构
+
+| 路径 | 内容 |
+| --- | --- |
+| `src/nx_mcp/` | sidecar 服务与工具（`certified.py`、`design_contract.py`）、契约、桥客户端、真实运行器 |
+| `nx_gui_bridge/` | C# NX GUI 桥及构建脚本 |
+| `installer/` | WinForms 安装器、客户端图标、README |
+| `tests/` | 单元、集成、fake-NX 与真实 NX 测试 |
+| `docs/` | 架构、验收、迁移、契约与指南 |
+| `examples/` | 批处理桥 journal 与示例 |
+
+## 文档
+
+- [架构](docs/architecture.md)：进程边界、回环协议、对象生命周期与恢复
+- [GUI 桥](docs/gui-bridge.md)：构建、签名、启动加载、配置
+- [真实 NX 验收](docs/real-nx-validation.md)：runner、判定标准、证据
+- [便携安装包](docs/portable-package.zh-CN.md)：安装器与运行时布局（中文）
+- [从 siemens-nx-mcp 移植](docs/porting-from-siemens-nx-mcp.md)：参考工具如何映射进本项目
+- [测量契约](docs/inspection-contract.md)：测量语义与单位
+- [MCP SDK v2 迁移](docs/migration-mcp-sdk-2.md)：官方 SDK 依赖与客户端兼容性
+- [0.1 → 0.2 迁移](docs/migration-0.2.md)：旧工具变化
+- [STEP → USD 验证](docs/usd-validation.md)：独立转换检查
+- [变更记录](CHANGELOG.md) · [发布检查清单](RELEASE.md) · [安全策略](SECURITY.md)
 
 ## 来源与归属
 
-本仓库的早期代码与提交历史源自
-[DreamEnding/NX_MCP](https://github.com/DreamEnding/NX_MCP)（MIT 许可证，原作者包括
-Chream 与 Skyf0l）。其 2026-04-17 的初始提交与本仓库的提交消息、时间戳一致；原
-项目的版权与 MIT 许可声明适用于该部分代码。block/boolean 实现同时参考了本机
-`skyf0l/siemens-nx-mcp` 项目，见[从 siemens-nx-mcp 移植](docs/porting-from-siemens-nx-mcp.md)。
-导入基线之后的改动（测量工具、NX2312/NX2412 验收、多客户端 MCP 配置安装器与
-DSH bundle 支持）为本仓库新增。
+本仓库的早期代码与提交历史源自 [DreamEnding/NX_MCP](https://github.com/DreamEnding/NX_MCP)（MIT 许可证，原作者包括 Chream 与 Skyf0l）；原项目的版权与 MIT 许可声明适用于那部分代码。block/boolean 实现同时参考了本机 `skyf0l/siemens-nx-mcp` 参考项目，见[从 siemens-nx-mcp 移植](docs/porting-from-siemens-nx-mcp.md)。
 
-## Star 历史
+在导入基线之后，本仓库新增的工作包括：类型化测量与检查工具、在 NX2312 与 NX2412 上的 block/boolean 验收、带多客户端 MCP 配置与 DSH bundle 支持的自包含安装器，以及 Design Contract 工具。本 README 为本项目重写，没有复刻原项目的文档正文。
 
-如果 NX MCP 对你有帮助，欢迎点亮 Star，或通过 Issue 分享使用反馈。
+## 许可证
 
-<p align="center">
-  <a href="https://star-history.com/#3IMiner/UGMCP&amp;Date">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=3IMiner/UGMCP&amp;type=Date&amp;theme=dark" />
-      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=3IMiner/UGMCP&amp;type=Date" />
-      <img width="800" alt="NX MCP GitHub star history" src="https://api.star-history.com/svg?repos=3IMiner/UGMCP&amp;type=Date" />
-    </picture>
-  </a>
-</p>
-
-[查看交互图表](https://star-history.com/#3IMiner/UGMCP&Date)
+MIT，见 [LICENSE](LICENSE)。
