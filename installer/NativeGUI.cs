@@ -10,6 +10,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.IO.Compression;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -24,6 +25,8 @@ internal static class NativeInstaller
     private const string Title = "NX MCP 安装程序";
     private const string BundleId = "@local/nx-mcp-portable";
     private const string MenuDirName = "NXMCP";
+    private const string PayloadResource = "NxMcpPortablePayload.zip";
+    private const string PayloadStamp = "nx-mcp-0.2.0.dev0-v1.1";
     private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false);
     private static readonly string[] NxProps = { "UGII_BASE_DIR", "INSTALLDIR", "InstallDir", "InstallPath" };
     private static readonly string[] MenuApps =
@@ -60,6 +63,7 @@ internal static class NativeInstaller
             Console.WriteLine("  NX-MCP-Installer.exe --detect         仅列出检测到的 NX 安装");
             Console.WriteLine("  NX-MCP-Installer.exe --install <目录>  静默安装到指定 NX 根目录");
             Console.WriteLine("  NX-MCP-Installer.exe --uninstall <目录> 静默卸载指定 NX 根目录");
+            Console.WriteLine("  NX-MCP-Installer.exe --extract        解压内嵌运行时并输出路径");
             return;
         }
         if (args.Length > 0 && Eq(args[0], "--detect"))
@@ -67,6 +71,25 @@ internal static class NativeInstaller
             foreach (var root in DetectNx(null)) Console.WriteLine(root);
             return;
         }
+        try
+        {
+            EnsurePayload();
+        }
+        catch (Exception error)
+        {
+            if (args.Length == 0)
+            {
+                MessageBox.Show(error.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+            throw;
+        }
+        if (args.Length > 0 && Eq(args[0], "--extract"))
+        {
+            Console.WriteLine(Root);
+            return;
+        }
+
         if (args.Length > 0 && Eq(args[0], "--install") && args.Length > 1)
         {
             ValidatePackage(Console.WriteLine);
@@ -94,11 +117,9 @@ internal static class NativeInstaller
         Application.Run(new MainForm());
     }
 
-    private static void InitPaths()
+    private static void SetRoot(string root)
     {
-        Root = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? AppDomain.CurrentDomain.BaseDirectory;
-        if (!Directory.Exists(Path.Combine(Root, "nx-gui-bridge")) && Directory.Exists(Path.Combine(Directory.GetParent(Root).FullName, "nx-gui-bridge")))
-            Root = Directory.GetParent(Root).FullName;
+        Root = root;
         BridgeDir = Path.Combine(Root, "nx-gui-bridge");
         BridgeBuild = Path.Combine(BridgeDir, "build");
         BridgeSource = Path.Combine(BridgeDir, "NxMcpGuiBridge.cs");
@@ -109,6 +130,60 @@ internal static class NativeInstaller
         WorkspaceDir = Path.Combine(Root, "workspace");
         Records = Path.Combine(StateDir, "nx-mcp-installs.json");
         Python = Path.Combine(Root, "python.exe");
+    }
+
+    private static bool HasLocalPackage()
+    {
+        return File.Exists(Python) && File.Exists(BridgeSource) && Directory.Exists(MenuSource);
+    }
+
+    private static void EnsurePayload()
+    {
+        if (HasLocalPackage()) return;
+        using (Stream payload = Assembly.GetExecutingAssembly().GetManifestResourceStream(PayloadResource))
+        {
+            if (payload == null)
+            {
+                throw new Exception("缺少自带 Python: " + Python +
+                    "\r\n请下载完整便携包 NX-MCP-Portable 解压后运行安装器，或使用带嵌入运行时的 NX-MCP-Installer.exe。");
+            }
+            string baseDir = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            if (string.IsNullOrEmpty(baseDir)) baseDir = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            string destination = Path.Combine(baseDir, "NX-MCP-Portable");
+            string marker = Path.Combine(destination, ".payload-version");
+            bool current = Directory.Exists(destination) &&
+                File.Exists(Path.Combine(destination, "python.exe")) &&
+                File.Exists(marker) && File.ReadAllText(marker).Trim() == PayloadStamp;
+            if (!current)
+            {
+                if (Directory.Exists(destination)) Directory.Delete(destination, true);
+                Directory.CreateDirectory(destination);
+                using (var archive = new ZipArchive(payload, ZipArchiveMode.Read))
+                {
+                    foreach (ZipArchiveEntry entry in archive.Entries)
+                    {
+                        string relative = entry.FullName.Replace('/', Path.DirectorySeparatorChar);
+                        if (relative.EndsWith(Path.DirectorySeparatorChar.ToString())) continue;
+                        string target = Path.GetFullPath(Path.Combine(destination, relative));
+                        string prefix = destination + Path.DirectorySeparatorChar;
+                        if (!target.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                        string parent = Path.GetDirectoryName(target);
+                        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                        entry.ExtractToFile(target, true);
+                    }
+                }
+                File.WriteAllText(marker, PayloadStamp, Utf8NoBom);
+            }
+            SetRoot(destination);
+        }
+    }
+
+    private static void InitPaths()
+    {
+        string root = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? AppDomain.CurrentDomain.BaseDirectory;
+        if (!Directory.Exists(Path.Combine(root, "nx-gui-bridge")) && Directory.Exists(Path.Combine(Directory.GetParent(root).FullName, "nx-gui-bridge")))
+            root = Directory.GetParent(root).FullName;
+        SetRoot(root);
         var windir = Env("WINDIR");
         if (string.IsNullOrEmpty(windir)) windir = @"C:\Windows";
         Compiler = Path.Combine(windir, @"Microsoft.NET\Framework64\v4.0.30319\csc.exe");

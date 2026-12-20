@@ -49,6 +49,12 @@
 
 ### Fixed
 
+- Standalone `NX-MCP-Installer.exe` now embeds the portable Python runtime
+  (`NxMcpPortablePayload.zip`) and extracts it to `%LOCALAPPDATA%\NX-MCP-Portable`
+  when no local `python.exe` is beside the EXE, so the single downloaded installer
+  works without separately unzipping the portable package. Added `--extract`
+  diagnostic flag; `installer/build_installer.cmd` embeds `build/nx-mcp-payload.zip`
+  when present.
 - `nx_measure_volume` sets `MeasureBodies.InformationUnit` to `KilogramMillimeter`
   before reading the volume. `NewMassProperties` reports in the part unit by
   default, so an inch part was previously divided by 25.4^3 twice; the real

@@ -28,6 +28,12 @@ installer\build_installer.cmd
 `/codepage:65001` 按 UTF-8 编译中文字符串，输出仓库根目录的
 `NX-MCP-Installer.exe`。不需要 Visual Studio、不需要 NuGet、不需要 Python。
 
+如果 `build\nx-mcp-payload.zip` 存在（由 `dist\nx-mcp-portable\` 压缩、不含顶层目录），
+构建脚本会把整个便携运行时嵌入 EXE 的资源 `NxMcpPortablePayload.zip` 中。
+这样的 `NX-MCP-Installer.exe` 可以单独下载运行：发现同目录没有 `python.exe` 时，
+会自动解压内嵌负载到 `%LOCALAPPDATA%\NX-MCP-Portable` 再安装。
+`NX-MCP-Installer.exe --extract` 只解压运行时并输出路径，便于诊断。
+
 ## 运行
 
 ```cmd

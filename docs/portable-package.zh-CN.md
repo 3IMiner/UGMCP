@@ -43,6 +43,19 @@ nx-mcp-portable/
 见 [installer/README.zh-CN.md](../installer/README.zh-CN.md)。它使用 Windows
 自带的 .NET Framework 编译器，不需要 PowerShell。
 
+## 单文件安装器与内嵌负载
+
+如果只想分发一个安装器 EXE：
+
+1. 先把 `dist\nx-mcp-portable\` 压缩成 `build\nx-mcp-payload.zip`（条目相对目录根，
+   不含顶层 `nx-mcp-portable/` 目录，可不包含其中的 `NX-MCP-Installer.exe`）；
+2. 运行 `installer\build_installer.cmd` 重编，脚本会把它作为资源
+   `NxMcpPortablePayload.zip` 嵌入 `NX-MCP-Installer.exe`；
+3. 单独运行该 EXE 时，若同目录没有 `python.exe`，安装器会解压内嵌负载到
+   `%LOCALAPPDATA%\NX-MCP-Portable`，读写该目录下的 `state/` 与 `workspace/`。
+   如果 EXE 位于解压后的便携包根目录，则直接使用旁边的目录，不触发解压。
+   `--extract` 可以只做解压并打印路径。
+
 ## 发布到 GitHub Releases
 
 - Git 仓库只提交源码、文档、安装程序源码和构建/打包脚本。
